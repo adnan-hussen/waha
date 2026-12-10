@@ -1,8 +1,8 @@
 # Waha · واحة
 
-**Plain-language soil salinity monitoring and irrigation guidance for farmers in Al Dhafra, UAE.**
+**Soil salinity monitoring and irrigation guidance mobile app for farmers in Al Dhafra, UAE.**
 
-Waha estimates soil salinity across farm plots using an on-device XGBoost model trained on Al Dhafra satellite and environmental data, highlights areas that need attention, guides farmers to the spot using phone GPS, and provides practical advice in **English, Arabic, and Hindi** via text and voice.
+Waha estimates soil salinity across farm plots using an on-device AI model and satellite spectral data, without the need for expensive soil salinity laboratory tests or sensors buried in the farm soil. It highlights areas that need attention, guides farmers to the spot using phone GPS, and provides practical advice in **English, Arabic, and Hindi** via text and voice.
 
 ---
 
