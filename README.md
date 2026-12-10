@@ -23,7 +23,7 @@ Waha estimates soil salinity across farm plots using an on-device machine learni
 
 ## Key Features
 
-- **Simple Farmer-First Interface:** Designed in English, Arabic (RTL), and Hindi with direct, everyday farming terms—no technical metrics or jargon.
+- **Intuitive Interface:** supports English, Arabic (RTL), and Hindi with an easy to navigate user interface.
 - **On-Device Salinity Model (`waha/app/src/main/assets/xgb_model.json`):** Runs exported XGBoost models trained on Al Dhafra Sentinel-2 L2A, Copernicus DEM, Landsat 8/9 thermal, Sentinel-1 / ALOS PALSAR-2, ISRIC SoilGrids, and Environment Agency – Abu Dhabi (EAD) open spatial layers (`77.8%` 5-fold polygon-grouped farmland accuracy on the balanced agricultural dataset).
 - **Interactive Farm Map & GPS Walking Guide:** Tap any plot to see what was noticed and what to do next, or follow the live GPS compass and distance to walk directly to a flagged plot.
 - **Gemini AI Text & Audio Guidance:** Uses **Gemini 4 (`gemini-4-hydrogen`)** for crop- and irrigation-aware advice and **Gemini 3.8 TTS (`gemini-3.8-flash-tts`)** for spoken guidance (with Android `TextToSpeech` fallback and `SpeechRecognizer` voice input).
@@ -59,12 +59,3 @@ Waha estimates soil salinity across farm plots using an on-device machine learni
 
 ---
 
-## Running the Android App
-
-1. Open `waha/` in Android Studio (or build with JDK 21 and Gradle 8.13).
-2. **Optional — Firebase Authentication:** Place your `google-services.json` (package `ae.waha`, with Phone, Google, Email/Password, and Anonymous enabled) in `waha/app/google-services.json`. Until then, **Continue as guest** works out of the box.
-3. **Optional — Gemini API Key:** Add `GEMINI_API_KEY=your_key` to `waha/local.properties` or enter it directly inside the app under **Ask Waha → Voice & Smart Advice**.
-4. Build and install:
-   ```bash
-   ./waha/gradlew -p waha assembleDebug
-   ```
