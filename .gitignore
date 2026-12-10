@@ -1,0 +1,21 @@
+.DS_Store
+*.pyc
+__pycache__/
+
+# Python virtualenv
+dataset/.venv/
+
+# Android & Gradle build artifacts / local secrets
+waha/.gradle/
+waha/.idea/
+waha/build/
+waha/app/build/
+waha/local.properties
+waha/app/google-services.json
+.env
+.env.*
+
+# Reference PDFs & hackathon briefs
+resources/
+guidelines/
+research/
