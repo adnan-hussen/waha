@@ -116,7 +116,7 @@ Run `./waha/gradlew -p waha testDebugUnitTest lintDebug assembleDebug` and `node
 
 ## Running the web app
 
-[Open Waha on Vercel](https://waha-aldhafra.vercel.app). The web build shares the Android screens, translations, animations, field outlines, and prediction model. Both clients use the same Firebase project and signed-in farm records. Guest settings stay in the current browser profile.
+[Open Waha on Vercel](https://waha-aldhafra.vercel.app). On desktop and tablet, Waha places navigation at the top and shows plot guidance beside the map. Narrow screens use a single column with bottom navigation. The web and Android apps share translations, animations, field outlines, and the prediction model. Both clients use the same Firebase project and signed-in farm records. Guest settings stay in the current browser profile.
 
 The browser checks for imagery while the page is active and catches up when you return. A closed tab has no background job. Location and microphone access require browser permission. Speech recognition depends on the browser and language. Text entry remains available.
 

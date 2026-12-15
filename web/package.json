@@ -5,7 +5,8 @@
     "test": "node --test test/*.test.mjs",
     "build": "node build.mjs",
     "deploy": "node build.mjs --production && vercel deploy --prebuilt --prod --yes",
-    "test:chat": "node --test test/chat.browser.mjs"
+    "test:chat": "node --test test/chat.browser.mjs",
+    "test:layout": "npm run build && node --test test/layout.browser.mjs"
   },
   "dependencies": {
     "@googlemaps/js-api-loader": "^2.1.3",

@@ -11,6 +11,23 @@ async function load(name) {
   if(!response.ok) throw Error('Missing '+name);
   assets[name]=await response.text();
 }
+function layoutPage() {
+  const screen=document.querySelector('#page > section');
+  if (!screen) return;
+  const {mark,oasis,survey}=window.Art;
+  const {brand}=window.WAHA_I18N[document.documentElement.lang];
+  const logo=mark+brand;
+  const nav=document.querySelector('nav');
+  if (!nav.hidden && !nav.querySelector('.web-logo')) {
+    nav.insertAdjacentHTML('afterbegin','<button type="button" class="web-logo brand" data-action="map">'+logo+'</button>');
+  }
+  if (screen.matches('.auth,.setup')) {
+    screen.querySelector('.bar strong').innerHTML='<span class="web-logo brand">'+logo+'</span>';
+  }
+  if (screen.matches('.auth,.setup,.areas')) {
+    screen.insertAdjacentHTML('beforeend','<div class="web-art" aria-hidden="true">'+(screen.matches('.setup')?survey:oasis)+'</div>');
+  }
+}
 async function start() {
   const [,cloud]=await Promise.all([
     Promise.all(DATASETS.map(load)),
@@ -25,6 +42,7 @@ async function start() {
   };
   window.GoogleMap=createMaps(production?config.maps:null);
   await import("../../waha/app/src/main/assets/satellite.js");
+  new MutationObserver(layoutPage).observe(document.querySelector("#page"),{childList:true});
   await import('../../waha/app/src/main/assets/app.js');
 }
 start().catch(()=>{
