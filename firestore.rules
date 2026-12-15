@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function account(uid) {
+      return request.auth != null && request.auth.uid == uid &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function label(s, limit) {
+      return s is string && s.size() <= limit;
+    }
+    function personal(p) {
+      return p == null || (p is map &&
+        p.keys().hasOnly(['lat','lon','radius','name','crop','irrigation']) &&
+        p.lat is number && p.lat >= 22.6 && p.lat <= 24.5 &&
+        p.lon is number && p.lon >= 51.5 && p.lon <= 54.6 &&
+        p.radius is int && p.radius >= 50 && p.radius <= 1500 && p.radius % 25 == 0 &&
+        label(p.name,60) && label(p.crop,100) && label(p.irrigation,100));
+    }
+    match /users/{uid}/farms/current {
+      allow get, delete: if account(uid);
+      allow create, update: if account(uid) && validFarm(request.resource.data);
+      function validFarm(d) {
+        return d.keys().hasOnly(['version','farmId','name','crop','irrigation','personal','updated']) &&
+          d.version == 1 && d.updated == request.time &&
+          d.farmId in ['liwa_oasis','madinat_zayed','ghayathi_belt','al_sila','personal'] &&
+          (d.farmId != 'personal' || d.personal != null) &&
+          label(d.name,60) && label(d.crop,100) && label(d.irrigation,100) && personal(d.personal);
+      }
+    }
+    match /users/{uid}/observations/{point} {
+      allow get, delete: if account(uid);
+      allow create, update: if account(uid) && point.matches('[0-9.,-]{10,28}') &&
+        request.resource.data.keys().hasOnly(['scenes','updated']) &&
+        request.resource.data.updated == request.time && label(request.resource.data.scenes, 8192);
+    }
+  }
+}

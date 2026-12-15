@@ -2,9 +2,9 @@ package ae.waha;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationListener;
@@ -18,11 +18,12 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
-import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -39,15 +40,11 @@ import androidx.credentials.exceptions.GetCredentialException;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.firebase.FirebaseApp;
-import com.google.firebase.FirebaseException;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.EmailAuthProvider;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
-import com.google.firebase.auth.PhoneAuthCredential;
-import com.google.firebase.auth.PhoneAuthOptions;
-import com.google.firebase.auth.PhoneAuthProvider;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -56,59 +53,85 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
 
     private static final int REQ_LOCATION = 101;
     private static final int REQ_AUDIO = 102;
-    private static final String PREFS = "waha_prefs";
-    private static final String KEY_GEMINI = "gemini_api_key";
 
     private WebView screen;
+    private FarmSync farmSync;
+    private NativeMap nativeMap;
+
+    private void emit(String name, String... values) {
+        StringBuilder args=new StringBuilder();
+        for (String value:values) {
+            if (args.length()>0) args.append(',');
+            args.append(JSONObject.quote(value));
+        }
+        evalJs("window."+name+" && window."+name+"("+args+")");
+    }
     private final ExecutorService ioPool = Executors.newCachedThreadPool();
-    private SharedPreferences prefs;
+
+    private final ExecutorService satellitePool = Executors.newFixedThreadPool(2);
 
     private boolean firebaseReady = false;
     private FirebaseAuth firebaseAuth;
-    private PhoneAuthProvider.ForceResendingToken phoneResendToken;
 
     private LocationManager locationManager;
     private LocationListener locationListener;
 
     private SpeechRecognizer speechRecognizer;
     private String pendingVoiceLang = "en";
+    private String voiceRequestId;
 
     private MediaPlayer mediaPlayer;
     private TextToSpeech nativeTts;
     private boolean nativeTtsReady = false;
-    private String activeAudioRequestId = "";
+    private volatile String activeAudioRequestId = "";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
 
         initFirebaseSafely();
+        farmSync=new FarmSync(this,this::emit);
         initNativeTts();
 
         screen = new WebView(this);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                screen.evaluateJavascript("window.back && window.back()", value -> {
+                    if (!"true".equals(value)) finish();
+                });
+            }
+        });
         WebSettings ws = screen.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
 
-        screen.setWebViewClient(new WebViewClient());
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        screen.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest req) {
+                return true;
+            }
+        });
+        screen.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage msg) {
+                if (BuildConfig.DEBUG) android.util.Log.d("WahaWeb", msg.messageLevel() + ": " + msg.message() + " (" + msg.sourceId() + ":" + msg.lineNumber() + ")");
+                return true;
+            }
+        });
         screen.addJavascriptInterface(new WahaBridge(), "WahaNative");
 
         if (Build.VERSION.SDK_INT >= 30) {
@@ -123,11 +146,11 @@ public class MainActivity extends Activity {
         } else {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
-        getWindow().setStatusBarColor(0xFFF6F6F1);
+        getWindow().setStatusBarColor(0xFFFFFFFF);
         getWindow().setNavigationBarColor(0xFFFFFFFF);
 
         FrameLayout container = new FrameLayout(this);
-        container.setBackgroundColor(0xFFF6F6F1);
+        container.setBackgroundColor(0xFFFFFFFF);
         container.addView(screen, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -149,6 +172,7 @@ public class MainActivity extends Activity {
         });
 
         setContentView(container);
+        nativeMap=new NativeMap(this,container,screen,this::emit);
         screen.loadUrl("file:///android_asset/index.html");
     }
 
@@ -158,6 +182,7 @@ public class MainActivity extends Activity {
                 FirebaseApp.initializeApp(this);
             }
             if (!FirebaseApp.getApps(this).isEmpty()) {
+                AppAttestation.install();
                 firebaseAuth = FirebaseAuth.getInstance();
                 firebaseReady = true;
             }
@@ -184,14 +209,6 @@ public class MainActivity extends Activity {
                 });
             }
         });
-    }
-
-    private String resolveGeminiKey() {
-        String saved = prefs.getString(KEY_GEMINI, "");
-        if (saved != null && !saved.trim().isEmpty()) {
-            return saved.trim();
-        }
-        return BuildConfig.GEMINI_API_KEY == null ? "" : BuildConfig.GEMINI_API_KEY.trim();
     }
 
     private void evalJs(String script) {
@@ -225,7 +242,6 @@ public class MainActivity extends Activity {
                 obj.put("uid", u.getUid());
                 obj.put("isAnonymous", u.isAnonymous());
                 obj.put("email", u.getEmail() != null ? u.getEmail() : "");
-                obj.put("phone", u.getPhoneNumber() != null ? u.getPhoneNumber() : "");
                 obj.put("displayName", u.getDisplayName() != null ? u.getDisplayName() : "");
             } else {
                 obj.put("signedIn", false);
@@ -293,53 +309,65 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startVoiceInternal(String langCode) {
+    private void cancelVoiceInternal() {
+        voiceRequestId = null;
+        if (speechRecognizer != null) {
+            speechRecognizer.cancel();
+            speechRecognizer.destroy();
+            speechRecognizer = null;
+        }
+    }
+
+    private void emitVoice(String event, String value, String id) {
+        if (id == null || !id.equals(voiceRequestId)) return;
+        String handler = "window.onNativeVoice" + event;
+        evalJs(handler + " && " + handler + "(" + JSONObject.quote(value) + "," + JSONObject.quote(id) + ")");
+    }
+
+    private void startVoiceInternal(String langCode, String id) {
+        cancelVoiceInternal();
+        voiceRequestId = id;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingVoiceLang = langCode;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             return;
         }
-        runOnUiThread(() -> {
-            try {
-                if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                    evalJs("window.onNativeVoiceError && window.onNativeVoiceError('Speech recognition unavailable on this device')");
-                    return;
-                }
-                if (speechRecognizer != null) {
-                    speechRecognizer.destroy();
-                }
-                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
-                speechRecognizer.setRecognitionListener(new RecognitionListener() {
-                    @Override public void onReadyForSpeech(Bundle params) {
-                        evalJs("window.onNativeVoiceState && window.onNativeVoiceState('listening')");
-                    }
-                    @Override public void onBeginningOfSpeech() {}
-                    @Override public void onRmsChanged(float rmsdB) {}
-                    @Override public void onBufferReceived(byte[] buffer) {}
-                    @Override public void onEndOfSpeech() {
-                        evalJs("window.onNativeVoiceState && window.onNativeVoiceState('processing')");
-                    }
-                    @Override public void onError(int error) {
-                        evalJs("window.onNativeVoiceError && window.onNativeVoiceError('code_" + error + "')");
-                    }
-                    @Override public void onResults(Bundle results) {
-                        ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        String text = (list != null && !list.isEmpty()) ? list.get(0) : "";
-                        evalJs("window.onNativeVoiceResult && window.onNativeVoiceResult(" + JSONObject.quote(text) + ")");
-                    }
-                    @Override public void onPartialResults(Bundle partialResults) {}
-                    @Override public void onEvent(int eventType, Bundle params) {}
-                });
-                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                String localeTag = "ar".equals(langCode) ? "ar-AE" : ("hi".equals(langCode) ? "hi-IN" : "en-US");
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag);
-                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-                speechRecognizer.startListening(intent);
-            } catch (Exception e) {
-                evalJs("window.onNativeVoiceError && window.onNativeVoiceError(" + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                emitVoice("Error", "unavailable", id);
+                return;
             }
-        });
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {
+                    emitVoice("State", "listening", id);
+                }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {
+                    emitVoice("State", "processing", id);
+                }
+                @Override public void onError(int error) {
+                    emitVoice("Error", "code_" + error, id);
+                }
+                @Override public void onResults(Bundle results) {
+                    ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String text = (list != null && !list.isEmpty()) ? list.get(0) : "";
+                    emitVoice("Result", text, id);
+                }
+                @Override public void onPartialResults(Bundle partialResults) {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            String localeTag = "ar".equals(langCode) ? "ar-AE" : ("hi".equals(langCode) ? "hi-IN" : "en-US");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            emitVoice("Error", "unavailable", id);
+        }
     }
 
     private void stopAudioInternal() {
@@ -365,34 +393,9 @@ public class MainActivity extends Activity {
         });
     }
 
-    private String httpPostJson(String urlStr, String bodyJson) throws Exception {
-        URL url = new URL(urlStr);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("POST");
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(45000);
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(bodyJson.getBytes(StandardCharsets.UTF_8));
-        }
-        int code = conn.getResponseCode();
-        InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while (is != null && (n = is.read(buf)) != -1) {
-            baos.write(buf, 0, n);
-        }
-        String resp = baos.toString(StandardCharsets.UTF_8.name());
-        if (code < 200 || code >= 300) {
-            throw new RuntimeException("HTTP " + code + ": " + resp);
-        }
-        return resp;
-    }
-
     private void speakViaAndroidTts(String requestId, String text, String langCode) {
         runOnUiThread(() -> {
+            if (!requestId.equals(activeAudioRequestId)) return;
             if (!nativeTtsReady || nativeTts == null) {
                 emitAudioState(requestId, "error", "android_tts");
                 return;
@@ -405,6 +408,41 @@ public class MainActivity extends Activity {
     }
 
     public class WahaBridge {
+        @JavascriptInterface
+        public void monitorFarm(String points) {
+            SatelliteMonitor.schedule(MainActivity.this, points);
+            runOnUiThread(() -> farmSync.monitor(points));
+        }
+
+        @JavascriptInterface public void watchFarm(String uid) {
+            runOnUiThread(() -> farmSync.watch(uid));
+        }
+
+        @JavascriptInterface public void saveFarm(String uid, String payload) {
+            runOnUiThread(() -> farmSync.save(uid, payload));
+        }
+
+        @JavascriptInterface public boolean mapsEnabled() { return BuildConfig.MAPS_CONFIGURED; }
+
+        @JavascriptInterface public void mapEvent(String id, String action, String payload) {
+            runOnUiThread(() -> nativeMap.command(id, action, payload));
+        }
+
+        @JavascriptInterface
+        public String cachedSatellite(String key) {
+            return SatelliteMonitor.read(MainActivity.this, key).toString();
+        }
+
+        @JavascriptInterface
+        public void refreshSatellite(String key, boolean force) {
+            satellitePool.execute(() -> {
+                JSONObject result = SatelliteMonitor.refresh(MainActivity.this, key, force);
+                runOnUiThread(() -> farmSync.publish(key,result));
+                evalJs("window.onSatellite && window.onSatellite(" + JSONObject.quote(key)
+                        + "," + JSONObject.quote(result.toString()) + ")");
+            });
+        }
+
 
         @JavascriptInterface
         public String readAsset(String filename) {
@@ -428,28 +466,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void signInAsGuest() {
-            if (!firebaseReady || firebaseAuth == null) {
-                try {
-                    JSONObject obj = new JSONObject();
-                    obj.put("ok", true);
-                    obj.put("firebaseReady", false);
-                    obj.put("signedIn", true);
-                    obj.put("isAnonymous", true);
-                    obj.put("uid", "guest_local");
-                    obj.put("provider", "guest");
-                    evalJs("window.onNativeAuth && window.onNativeAuth(" + JSONObject.quote(obj.toString()) + ")");
-                } catch (Exception ignored) {
-                }
-                return;
-            }
-            firebaseAuth.signInAnonymously().addOnCompleteListener(MainActivity.this, task -> {
-                if (task.isSuccessful()) {
-                    emitAuth(true, "guest", null);
-                } else {
-                    String err = task.getException() != null ? task.getException().getMessage() : "Guest sign-in failed";
-                    emitAuth(false, "guest", err);
-                }
-            });
+            emit("onNativeAuth", "{\"ok\":true,\"signedIn\":true,\"isAnonymous\":true,\"provider\":\"guest\",\"uid\":\"guest_local\",\"firebaseReady\":" + firebaseReady + "}");
         }
 
         @JavascriptInterface
@@ -468,53 +485,6 @@ public class MainActivity extends Activity {
                     String err = res.getException() != null ? res.getException().getMessage() : "Email auth failed";
                     emitAuth(false, "email", err);
                 }
-            });
-        }
-
-        @JavascriptInterface
-        public void sendPhoneOtp(String phoneNumber) {
-            if (!firebaseReady || firebaseAuth == null) {
-                emitAuth(false, "phone", "Firebase is not configured yet. Add app/google-services.json and rebuild, or use Continue as guest.");
-                return;
-            }
-            PhoneAuthOptions options = PhoneAuthOptions.newBuilder(firebaseAuth)
-                    .setPhoneNumber(phoneNumber)
-                    .setTimeout(60L, TimeUnit.SECONDS)
-                    .setActivity(MainActivity.this)
-                    .setCallbacks(new PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-                        @Override
-                        public void onVerificationCompleted(@NonNull PhoneAuthCredential credential) {
-                            firebaseAuth.signInWithCredential(credential).addOnCompleteListener(MainActivity.this, t -> {
-                                if (t.isSuccessful()) emitAuth(true, "phone", null);
-                                else emitAuth(false, "phone", t.getException() != null ? t.getException().getMessage() : "Phone sign-in failed");
-                            });
-                        }
-
-                        @Override
-                        public void onVerificationFailed(@NonNull FirebaseException e) {
-                            emitAuth(false, "phone", e.getMessage());
-                        }
-
-                        @Override
-                        public void onCodeSent(@NonNull String verificationId, @NonNull PhoneAuthProvider.ForceResendingToken token) {
-                            phoneResendToken = token;
-                            evalJs("window.onNativeOtpSent && window.onNativeOtpSent(" + JSONObject.quote(verificationId) + ")");
-                        }
-                    })
-                    .build();
-            PhoneAuthProvider.verifyPhoneNumber(options);
-        }
-
-        @JavascriptInterface
-        public void verifyPhoneOtp(String verificationId, String code) {
-            if (!firebaseReady || firebaseAuth == null) {
-                emitAuth(false, "phone", "Firebase not configured");
-                return;
-            }
-            PhoneAuthCredential cred = PhoneAuthProvider.getCredential(verificationId, code);
-            firebaseAuth.signInWithCredential(cred).addOnCompleteListener(MainActivity.this, t -> {
-                if (t.isSuccessful()) emitAuth(true, "phone", null);
-                else emitAuth(false, "phone", t.getException() != null ? t.getException().getMessage() : "Invalid OTP code");
             });
         }
 
@@ -542,7 +512,7 @@ public class MainActivity extends Activity {
                 MainActivity.this,
                 request,
                 new CancellationSignal(),
-                getMainExecutor(),
+                MainActivity.this::runOnUiThread,
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override
                     public void onResult(GetCredentialResponse result) {
@@ -569,6 +539,8 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void signOut() {
+            runOnUiThread(farmSync::stop);
+            SatelliteMonitor.schedule(MainActivity.this, "[]");
             if (firebaseReady && firebaseAuth != null) {
                 firebaseAuth.signOut();
             }
@@ -577,151 +549,64 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getGeminiKeyStatus() {
-            String key = resolveGeminiKey();
-            JSONObject obj = new JSONObject();
-            try {
-                obj.put("configured", !key.isEmpty());
-                obj.put("masked", key.length() > 8 ? key.substring(0, 4) + "••••" + key.substring(key.length() - 4) : (key.isEmpty() ? "" : "••••"));
-            } catch (Exception ignored) {
-            }
-            return obj.toString();
-        }
-
-        @JavascriptInterface
-        public void setGeminiApiKey(String key) {
-            prefs.edit().putString(KEY_GEMINI, key == null ? "" : key.trim()).apply();
+            return "{\"configured\":" + firebaseReady + "}";
         }
 
         @JavascriptInterface
         public void askGemini(String requestId, String payloadJson) {
             ioPool.execute(() -> {
-                String apiKey = resolveGeminiKey();
-                if (apiKey.isEmpty()) {
-                    try {
-                        JSONObject res = new JSONObject();
-                        res.put("requestId", requestId);
-                        res.put("ok", false);
-                        res.put("needsKey", true);
-                        res.put("error", "Gemini API key not configured");
-                        evalJs("window.onNativeGeminiText && window.onNativeGeminiText(" + JSONObject.quote(res.toString()) + ")");
-                    } catch (Exception ignored) {}
-                    return;
-                }
+                JSONObject response = new JSONObject();
                 try {
-                    JSONObject reqIn = new JSONObject(payloadJson);
-                    String systemText = reqIn.optString("system", "");
-                    String userText = reqIn.optString("prompt", "");
-
-                    JSONObject body = new JSONObject();
-                    if (!systemText.isEmpty()) {
-                        JSONObject sysPart = new JSONObject().put("text", systemText);
-                        body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(sysPart)));
+                    response.put("requestId", requestId);
+                    String answer = FarmAI.reply(new JSONObject(payloadJson));
+                    response.put("text", answer).put("ok", true);
+                } catch (Exception unavailable) {
+                    if (BuildConfig.DEBUG) {
+                        Throwable cause = unavailable.getCause() == null ? unavailable : unavailable.getCause();
+                        android.util.Log.w("WahaAI", "AI request unavailable: " + cause.getClass().getSimpleName());
                     }
-                    JSONObject userPart = new JSONObject().put("text", userText);
-                    JSONObject content = new JSONObject().put("role", "user").put("parts", new JSONArray().put(userPart));
-                    body.put("contents", new JSONArray().put(content));
-                    body.put("generationConfig", new JSONObject().put("temperature", 0.35).put("maxOutputTokens", 450));
-
-                    String[] models = new String[]{"gemini-4-hydrogen", "gemini-4-neon", "gemini-2.5-flash"};
-                    String rawResp = null;
-                    String usedModel = models[0];
-                    Exception lastErr = null;
-                    for (String model : models) {
-                        usedModel = model;
-                        try {
-                            String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + apiKey;
-                            rawResp = httpPostJson(endpoint, body.toString());
-                            break;
-                        } catch (Exception ex) {
-                            lastErr = ex;
-                            String msg = String.valueOf(ex.getMessage());
-                            if (!msg.contains("HTTP 404") && !msg.contains("not found")) {
-                                break;
-                            }
-                        }
-                    }
-                    if (rawResp == null) {
-                        throw lastErr != null ? lastErr : new RuntimeException("Gemini request failed");
-                    }
-
-                    JSONObject parsed = new JSONObject(rawResp);
-                    String replyText = parsed.getJSONArray("candidates")
-                            .getJSONObject(0)
-                            .getJSONObject("content")
-                            .getJSONArray("parts")
-                            .getJSONObject(0)
-                            .getString("text");
-
-                    JSONObject res = new JSONObject();
-                    res.put("requestId", requestId);
-                    res.put("ok", true);
-                    res.put("model", usedModel);
-                    res.put("text", replyText.trim());
-                    evalJs("window.onNativeGeminiText && window.onNativeGeminiText(" + JSONObject.quote(res.toString()) + ")");
-                } catch (Exception e) {
-                    try {
-                        JSONObject res = new JSONObject();
-                        res.put("requestId", requestId);
-                        res.put("ok", false);
-                        res.put("error", String.valueOf(e.getMessage()));
-                        evalJs("window.onNativeGeminiText && window.onNativeGeminiText(" + JSONObject.quote(res.toString()) + ")");
-                    } catch (Exception ignored) {}
                 }
+                evalJs("window.onNativeGeminiText && window.onNativeGeminiText("
+                        + JSONObject.quote(response.toString()) + ")");
             });
         }
 
         @JavascriptInterface
         public void speakText(String requestId, String text, String langCode) {
-            stopAudioInternal();
-            activeAudioRequestId = requestId;
-            emitAudioState(requestId, "loading", "gemini_tts");
+            runOnUiThread(() -> {
+                stopAudioInternal();
+                activeAudioRequestId = requestId;
+                emitAudioState(requestId, "loading", "gemini_tts");
+            });
 
             ioPool.execute(() -> {
-                String apiKey = resolveGeminiKey();
-                if (apiKey.isEmpty()) {
-                    speakViaAndroidTts(requestId, text, langCode);
-                    return;
-                }
                 try {
-                    JSONObject body = new JSONObject();
-                    JSONObject part = new JSONObject().put("text", text);
-                    body.put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(part))));
-                    JSONObject voice = new JSONObject().put("prebuiltVoiceConfig", new JSONObject().put("voiceName", "Kore"));
-                    JSONObject genCfg = new JSONObject()
-                            .put("responseModalities", new JSONArray().put("AUDIO"))
-                            .put("speechConfig", new JSONObject().put("voiceConfig", voice));
-                    body.put("generationConfig", genCfg);
-
-                    String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=" + apiKey;
-                    String rawResp = httpPostJson(endpoint, body.toString());
-                    JSONObject parsed = new JSONObject(rawResp);
-                    JSONArray parts = parsed.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts");
-                    String b64 = null;
-                    for (int i = 0; i < parts.length(); i++) {
-                        JSONObject p = parts.getJSONObject(i);
-                        if (p.has("inlineData")) {
-                            b64 = p.getJSONObject("inlineData").getString("data");
-                            break;
-                        }
-                    }
-                    if (b64 == null) {
-                        throw new RuntimeException("No audio bytes in Gemini TTS response");
-                    }
-                    byte[] audioBytes = Base64.decode(b64, Base64.DEFAULT);
+                    byte[] audioBytes = FarmAI.speech(text);
+                    if (!requestId.equals(activeAudioRequestId)) return;
                     File outWav = new File(getCacheDir(), "waha_tts.wav");
                     try (FileOutputStream fos = new FileOutputStream(outWav)) {
                         fos.write(audioBytes);
                     }
                     runOnUiThread(() -> {
                         try {
+                            if (!requestId.equals(activeAudioRequestId)) return;
                             mediaPlayer = new MediaPlayer();
                             mediaPlayer.setDataSource(outWav.getAbsolutePath());
+                            mediaPlayer.setOnErrorListener((mp, what, extra) -> {
+                                mp.release();
+                                if (mp == mediaPlayer) {
+                                    mediaPlayer = null;
+                                    speakViaAndroidTts(requestId, text, langCode);
+                                }
+                                return true;
+                            });
                             mediaPlayer.setOnPreparedListener(mp -> {
-                                emitAudioState(requestId, "playing", "gemini-3.8-flash-tts");
+                                if (!requestId.equals(activeAudioRequestId)) return;
+                                emitAudioState(requestId, "playing", FarmAI.SPEECH);
                                 mp.start();
                             });
                             mediaPlayer.setOnCompletionListener(mp -> {
-                                emitAudioState(requestId, "ended", "gemini-3.8-flash-tts");
+                                emitAudioState(requestId, "ended", FarmAI.SPEECH);
                                 mp.release();
                                 mediaPlayer = null;
                             });
@@ -742,8 +627,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void startVoiceInput(String langCode) {
-            startVoiceInternal(langCode);
+        public void startVoiceInput(String langCode, String id) {
+            runOnUiThread(() -> startVoiceInternal(langCode, id));
+        }
+
+        @JavascriptInterface
+        public void cancelVoiceInput() {
+            runOnUiThread(MainActivity.this::cancelVoiceInternal);
         }
 
         @JavascriptInterface
@@ -767,32 +657,38 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_LOCATION && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            startLocationUpdatesInternal();
-        } else if (requestCode == REQ_AUDIO && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            startVoiceInternal(pendingVoiceLang);
+        if (requestCode == REQ_LOCATION) {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                startLocationUpdatesInternal();
+            } else {
+                evalJs("window.onNativeLocationError && window.onNativeLocationError()");
+            }
+        } else if (requestCode == REQ_AUDIO) {
+            if (voiceRequestId == null) return;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startVoiceInternal(pendingVoiceLang, voiceRequestId);
+            } else {
+                emitVoice("Error", "permission", voiceRequestId);
+            }
         }
     }
 
-    @Override
-    protected void onDestroy() {
+    @Override protected void onStart() { super.onStart(); nativeMap.start(); }
+    @Override protected void onResume() { super.onResume(); nativeMap.resume(); }
+    @Override protected void onPause() { nativeMap.pause(); super.onPause(); }
+    @Override protected void onStop() { nativeMap.stop(); super.onStop(); }
+    @Override protected void onDestroy() {
+        farmSync.stop();
+        nativeMap.destroy();
         stopAudioInternal();
-        if (speechRecognizer != null) {
-            speechRecognizer.destroy();
-        }
+        cancelVoiceInternal();
         if (nativeTts != null) {
             nativeTts.shutdown();
         }
+        satellitePool.shutdownNow();
         ioPool.shutdownNow();
         super.onDestroy();
     }
 
-    @Override
-    public void onBackPressed() {
-        screen.evaluateJavascript("window.back && window.back()", value -> {
-            if ("false".equals(value)) {
-                finish();
-            }
-        });
-    }
 }

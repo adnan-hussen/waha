@@ -1,6 +1,26 @@
 plugins {
-    id 'com.android.application' version '8.8.2'
-    id 'com.google.gms.google-services' version '4.4.2' apply false
+    id 'com.android.application' version '9.2.1'
+    id 'com.google.gms.google-services' version '4.4.4' apply false
+}
+
+def envProps = new Properties()
+[rootProject.file('../.env'), rootProject.file('.env')].each { envFile ->
+    if (envFile.exists()) {
+        envFile.eachLine('UTF-8') { rawLine ->
+            def line = rawLine.trim()
+            if (!line || line.startsWith('#')) return
+            if (line.startsWith('export ')) line = line.substring(7).trim()
+            def eq = line.indexOf('=')
+            if (eq > 0) {
+                def k = line.substring(0, eq).trim()
+                def v = line.substring(eq + 1).trim()
+                if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+                    if (v.length() >= 2) v = v.substring(1, v.length() - 1)
+                }
+                if (v) envProps.setProperty(k, v)
+            }
+        }
+    }
 }
 
 def localProps = new Properties()
@@ -8,7 +28,14 @@ def localPropsFile = rootProject.file('local.properties')
 if (localPropsFile.exists()) {
     localPropsFile.withInputStream { localProps.load(it) }
 }
-def geminiKey = (localProps.getProperty('GEMINI_API_KEY') ?: System.getenv('GEMINI_API_KEY') ?: '').replace('"', '\\"')
+
+def resolveSecret = { String key ->
+    (envProps.getProperty(key) ?: localProps.getProperty(key) ?: System.getenv(key) ?: '')
+        .replace('\\', '\\\\')
+        .replace('"', '\\"')
+}
+def debugMapsKey = resolveSecret('WAHA_MAPS_DEBUG_KEY')
+def releaseMapsKey = resolveSecret('WAHA_MAPS_RELEASE_KEY')
 
 android {
     namespace 'ae.waha'
@@ -17,10 +44,20 @@ android {
     defaultConfig {
         applicationId 'ae.waha'
         minSdk 24
-        targetSdk 35
+        targetSdk 36
         versionCode 2
         versionName '1.0'
-        buildConfigField 'String', 'GEMINI_API_KEY', "\"${geminiKey}\""
+    }
+
+    buildTypes {
+        debug {
+            manifestPlaceholders = [mapsApiKey: debugMapsKey]
+            buildConfigField 'boolean', 'MAPS_CONFIGURED', (!debugMapsKey.isBlank()).toString()
+        }
+        release {
+            manifestPlaceholders = [mapsApiKey: releaseMapsKey]
+            buildConfigField 'boolean', 'MAPS_CONFIGURED', (!releaseMapsKey.isBlank()).toString()
+        }
     }
 
     buildFeatures {
@@ -34,8 +71,20 @@ android {
 }
 
 dependencies {
-    implementation platform('com.google.firebase:firebase-bom:33.10.0')
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+
+    implementation platform('com.google.firebase:firebase-bom:35.3.0')
     implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
+    implementation 'com.google.firebase:firebase-ai'
+    implementation 'com.google.firebase:firebase-appcheck-playintegrity'
+    debugImplementation 'com.google.firebase:firebase-appcheck-debug'
+    implementation 'com.google.android.gms:play-services-maps:20.1.0'
+    implementation 'com.google.android.libraries.places:places:6.1.0'
+    implementation 'com.google.guava:guava:33.4.8-android'
+    implementation 'org.reactivestreams:reactive-streams:1.0.4'
+    implementation 'androidx.activity:activity:1.8.2'
     implementation 'androidx.credentials:credentials:1.3.0'
     implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
     implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'

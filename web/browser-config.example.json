@@ -1,0 +1,12 @@
+{
+  "domain": "example.invalid",
+  "firebase": {
+    "apiKey": "",
+    "projectId": "demo-waha",
+    "appId": "",
+    "messagingSenderId": "",
+    "authDomain": "example.invalid"
+  },
+  "maps": "",
+  "siteKey": ""
+}

@@ -1,0 +1,184 @@
+window.fieldMap = ({element, plots, target, boundary, editor, street, guide, t, plotName, pick, inspect}) => {
+  const animate = !GoogleMap.enabled() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const map = L.map(element, {
+    zoomSnap:.1, zoomControl:false, preferCanvas:true, zoomAnimation:animate, fadeAnimation:animate,
+    markerZoomAnimation:animate, inertia:animate, minZoom:2, maxZoom:19
+  });
+  map.attributionControl.setPrefix(false);
+  const position = p => [p.lat,p.lon];
+  const base = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  const esri = name => L.tileLayer(base + name + '/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Esri'});
+  const aerial=esri('World_Imagery');
+  const roads=esri('World_Street_Map');
+  map.setView(position(target),guide ? 16 : 14);
+  const sdk=GoogleMap.enabled() ? GoogleMap.attach(map,element) : null;
+  let tiles, custom, gps, line;
+  function layer(useRoads) {
+    if(sdk) return sdk.layer(useRoads);
+    tiles?.remove();
+    delete element.dataset.offline;
+    tiles = useRoads ? roads : aerial;
+    tiles.off('tileerror tileload');
+    tiles.on('tileerror', e => {
+      e.tile.classList.add('leaflet-tile-error');
+      if(!element.querySelector('.leaflet-tile-loaded:not(.leaflet-tile-error)')) element.dataset.offline=t.offlineMap;
+    });
+    tiles.on('tileload', () => { delete element.dataset.offline; });
+    tiles.addTo(map);
+  }
+  layer(street);
+  const context=mapContext(map,element);
+
+  let size=map.getSize();
+  const resize=new ResizeObserver(()=>{
+    map.invalidateSize({pan:true,animate:false});
+    const next=map.getSize();
+    if (boundary && !guide && (editor || plots.includes(target)) && next.distanceTo(size)>45) fit();
+    size=next;
+  });
+  resize.observe(element);
+  function destroy() {
+    resize.disconnect();
+    context.destroy();
+    sdk?.destroy();
+    map.remove();
+  }
+
+  let outline, halo;
+  if (boundary) {
+    const options={radius:boundary.radius, interactive:false, fill:false, opacity:1};
+    halo=L.circle(position(boundary),{...options,color:'#222715',weight:5,opacity:.65}).addTo(map);
+    outline=L.circle(position(boundary),{...options,color:'#fff',weight:2.5,
+      fill:true,fillColor:'#c7ed80',fillOpacity:.19}).addTo(map);
+  }
+  function fit() {
+    if (!outline) return map.fitBounds(plots.map(position),{padding:[54,52],maxZoom:14,animate});
+    map.fitBounds(outline.getBounds(),{
+      paddingTopLeft:[22,editor?24:48],paddingBottomRight:[22,editor?44:70],maxZoom:19,animate:false
+    });
+  }
+  if (boundary && !guide && (editor || plots.includes(target))) fit();
+
+  if (editor) {
+    const found=L.layerGroup().addTo(map);
+    const pin=L.marker(position(boundary),{draggable:true,autoPan:true,title:t.moveCenter,
+      icon:L.divIcon({className:'farm-center',iconSize:[38,44],iconAnchor:[19,42],html:Art.icon('pin')})
+    }).addTo(map);
+    const samples=FarmArea.points(boundary).slice(1).map(p=>L.circleMarker(position(p),{
+      interactive:false,radius:5,color:'white',weight:2,fillColor:'#222715',fillOpacity:1
+    }).addTo(map));
+    function draw() {
+      for(const circle of [halo,outline]) circle.setLatLng(position(boundary)).setRadius(boundary.radius);
+      FarmArea.points(boundary).slice(1).forEach((p,i)=>samples[i].setLatLng(position(p)));
+      editor.changed();
+    }
+    function move({lat,lng},center=true) {
+      boundary.lat=Number(lat.toFixed(5));
+      boundary.lon=Number(lng.toFixed(5));
+      pin.setLatLng(position(boundary));
+      draw();
+      if(center) fit();
+    }
+    map.on('click',e=>move(e.latlng));
+    pin.on('drag',()=>{
+      const p=pin.getLatLng();
+      boundary.lat=p.lat;
+      boundary.lon=p.lng;
+      draw();
+    });
+    pin.on('dragend',()=>move(pin.getLatLng(),false));
+    function ensureVisible() {
+      const bounds=outline.getBounds();
+      const diameter=map.latLngToContainerPoint(bounds.getSouthEast()).y -
+        map.latLngToContainerPoint(bounds.getNorthWest()).y;
+      if(!map.getBounds().contains(bounds) || diameter<125) fit();
+    }
+    function separateMarkers() {
+      const occupied=[map.latLngToLayerPoint(pin.getLatLng()).subtract([0,18])];
+      found.eachLayer(marker=>{
+        const point=map.latLngToLayerPoint(marker.getLatLng());
+        const hidden=occupied.some(p=>p.distanceTo(point)<39);
+        marker.getElement().style.visibility=hidden?'hidden':'visible';
+        if(!hidden) occupied.push(point);
+      });
+    }
+    map.on('zoomend',separateMarkers);
+    pin.on('move',separateMarkers);
+    function showPlaces(places,index) {
+      found.clearLayers();
+      for(const [i,place] of places.entries()) {
+        if(i===index) continue;
+        const marker=L.marker(position(place),{title:place.name,icon:L.divIcon({
+          className:'place-result',iconAnchor:[15,15],iconSize:[30,30],html:String(i+1)
+        })}).addTo(found);
+        marker.on('click',()=>editor.choose(i));
+      }
+      move(L.latLng(position(places[index])));
+      map.setZoom(Math.min(16,map.getZoom()),{animate:false});
+      separateMarkers();
+    }
+    return {destroy,layer,fit,draw,ensureVisible,showPlaces,zoom:n=>map.zoomIn(n),
+      clearResults:()=>found.clearLayers(),locate:p=>move(L.latLng(position(p)))};
+  }
+
+  function pinIcon(p) {
+    const tier = p.prediction.tierKey;
+    if (p.number && !guide) {
+      return L.divIcon({className:'marker sample-pin',iconSize:[42,42],iconAnchor:[21,21],
+        html:`<span class="sample ${tier}">${p.number}</span>`});
+    }
+    const symbol = {low:'check',moderate:'watch',high:'warn'}[tier];
+    return L.divIcon({className:'marker',iconSize:[44,48],iconAnchor:[22,45],
+      html:`<span class="flag ${tier}">${Art.icon(symbol)}</span>`});
+  }
+  function marker(p) {
+    const pin=L.marker(position(p),{icon:pinIcon(p),title:plotName(p)}).addTo(map);
+    pin.getElement().setAttribute('aria-label',plotName(p)+' · '+t.tiers[p.prediction.tierKey]);
+    return pin;
+  }
+  const pins = (guide ? [target] : plots).map((p,i) => {
+    const m=marker(p);
+    if(!guide) m.on('click',()=>pick(i));
+    return m;
+  });
+  function select(p,center=true) {
+    target=p;
+    pins.forEach((m,i)=>{
+      const active=guide || p===plots[i];
+      m.getElement().classList.toggle('chosen',active);
+      m.setZIndexOffset(active ? 500 : 0);
+    });
+    if(custom) custom.remove();
+    if(!guide && !plots.includes(p)) {
+      custom=marker(p).setZIndexOffset(600);
+      custom.getElement().classList.add('chosen');
+    }
+    if (center && boundary && plots.includes(p)) fit();
+    else if (center) map.setView(position(p),plots.includes(p) ? 14 : map.getZoom(),{animate:false});
+  }
+  select(target,false);
+
+  if(!guide) map.on('click',e=>inspect(e.latlng.lat,e.latlng.lng));
+  function locate(p) {
+    const here=position(p);
+    if(gps) gps.setLatLng(here);
+    else gps=L.marker(here,{icon:L.divIcon({className:'here',iconSize:[16,16]}),interactive:false}).addTo(map);
+    if(!guide) return;
+    const path=[here,position(target)];
+    if(!line) {
+      line=L.polyline(path,{color:'#fff',weight:4,dashArray:'7 9',className:'route'}).addTo(map);
+      map.fitBounds(path,{padding:[46,46],maxZoom:17,animate:false});
+    } else line.setLatLngs(path);
+  }
+  return {
+    layer,select,locate,fit,destroy,
+    update(p) {
+      const pin = guide ? (p === target ? pins[0] : null)
+        : plots.includes(p) ? pins[plots.indexOf(p)] : p === target ? custom : null;
+      if (!pin) return;
+      pin.setIcon(pinIcon(p));
+      pin.getElement().classList.toggle('chosen', p === target);
+      pin.getElement().setAttribute('aria-label', plotName(p)+' · '+t.tiers[p.prediction.tierKey]);
+    }
+  };
+};

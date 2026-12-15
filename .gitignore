@@ -12,6 +12,9 @@ waha/build/
 waha/app/build/
 waha/local.properties
 waha/app/google-services.json
+*.jks
+*.keystore
+keystore.properties
 .env
 .env.*
 
@@ -19,3 +22,8 @@ waha/app/google-services.json
 resources/
 guidelines/
 research/
+firebase-debug*.log
+firestore-debug*.log
+
+/dataset/
+/PROJECT_HANDOFF.md
