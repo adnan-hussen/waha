@@ -26,7 +26,7 @@ Sign in with Google or email to use the same farm on your phone and in your brow
 
 ## Key Features
 
-- **Languages** — English, right-to-left Arabic and Hindi.
+- **Languages** — English, Arabic and Hindi.
 - **On-Device Salinity Model (`waha/app/src/main/assets/xgb_model.json`):** Runs exported XGBoost models trained on Al Dhafra Sentinel-2 L2A, Copernicus DEM, Landsat 8/9 thermal, Sentinel-1 / ALOS PALSAR-2, ISRIC SoilGrids, and Environment Agency – Abu Dhabi (EAD) open spatial layers (`77.8%` 5-fold polygon-grouped farmland accuracy on the balanced agricultural dataset).
 - **Interactive Farm Map & GPS Walking Guide:** Tap any plot to see what was noticed and what to do next, or follow the live GPS compass and distance to walk directly to a flagged plot.
 - **Gemini AI Text & Audio Guidance:** Uses Firebase AI Logic with **Gemini Flash-Lite (`gemini-3.5-flash-lite`)** for crop- and irrigation-aware advice and **Gemini 3.8 TTS (`gemini-3.8-flash-tts`)** for spoken guidance (with Android `TextToSpeech` fallback and `SpeechRecognizer` voice input).
