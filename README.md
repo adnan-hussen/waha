@@ -52,7 +52,7 @@ To change the circle later, tap **Edit area** on the map. To update your crop or
 | 🟠 Watch | Medium estimated risk|
 | 🔴 Attention | High estimated risk|
 
-Tap a flag to see **What we noticed** and **What you can do**. One flag can represent several nearby spots with the same risk level. Tap **Listen** to hear the advice or **Guide me here** to see the direction and distance to the selected location. Allow location access when prompted.
+Tap a flag to see AI insights. Tap **Listen** to hear the advice or **Guide me here** to see the direction and distance to the selected location. Allow location access when prompted.
 
 ### 4. Check one spot or refresh the farm
 
@@ -60,12 +60,11 @@ Tap anywhere on the map to check a **Single spot**. The pulsing pin marks your s
 
 Tap **Refresh** beside **5m resolution** to rescan your farm. Check the image date below the selected location. Waha may show a saved estimate when recent imagery is unavailable.
 
-The 5 m label describes the spacing between estimates. Nearby spots can share the same satellite data. Use the map to decide where to inspect, and confirm salinity with a soil test before making major changes.
+The 5 m label describes the spacing between estimates. Use the map to decide where to inspect.
 
 ### 5. Ask a question
 
-Open **Ask Waha** and type or speak a question such as “What should I check around the drippers in this area?” If the assistant is unavailable, you can still read the guidance on the farm map.
-
+Open **Ask Waha** and type or speak a question such as “What should I check around the drippers in this area?”.
 ## Map credits
 
 Farm outlines are approximate. Map data comes from [Abu Dhabi Spatial Data Infrastructure](https://arcgis.sdi.abudhabi.ae/agspublish/rest/services/OpenData/ADSDI_OpenData/MapServer/4), [Fields of the World](https://source.coop/ftw/global-data) by Taylor Geospatial and Microsoft AI for Good Research Lab ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), and [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [OpenStreetData](https://openstreetdata.org). The [simplified OpenStreetMap extract](waha/app/src/main/assets/dhafra_osm.json) is available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
