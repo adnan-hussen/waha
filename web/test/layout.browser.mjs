@@ -25,6 +25,15 @@ test('the web layout adapts while the farm picker and map are open',async t=>{
   assert.ok(picker.x+picker.width<=(await box('.radius-controls')).x);
   await page.setViewportSize({width:390,height:844});
   assert.ok((await box('.radius-controls')).y>(await box('#farm-picker .frame')).y);
+  assert.equal(await page.locator('.farm-center .pin-caption').innerText(),'Farm center');
+  const grip=await box('.radius-grip');
+  await page.mouse.move(grip.x+22,grip.y+22);
+  await page.mouse.down();
+  await page.mouse.move(grip.x-16,grip.y+22,{steps:8});
+  await page.mouse.up();
+  const radius=Number(await page.locator('#radius').inputValue());
+  assert.ok(radius<200 && radius>=50);
+  assert.equal(await page.locator('#distance').innerText(),radius+' m');
   await page.locator('[data-picker=close]').click();
   await page.locator('.setup [type=submit]').click();
   assert.ok((await box('nav')).y>(await box('.farm .frame')).y);
@@ -58,12 +67,16 @@ test('personal scans show progress, a compact label and distinct medium and high
     await page.addInitScript(()=>{
       window.progress=[];
       new MutationObserver(changes=>{
-        for(const {target} of changes) if(target.matches('.scan-track')) window.progress.push(+target.getAttribute('aria-valuenow'));
+        for(const {target} of changes) if(target.matches('.scan-track')) {
+          window.progress.push(+target.getAttribute('aria-valuenow'));
+          window.scanLabel=target.parentElement.querySelector('strong').textContent;
+        }
       }).observe(document,{subtree:true,attributes:true,attributeFilter:['aria-valuenow']});
     });
     await page.goto('http://localhost/');
     await page.waitForSelector('.grid-summary .reload:enabled',{timeout:10000});
     const values=await page.evaluate(()=>window.progress);
+    assert.equal(await page.evaluate(()=>window.scanLabel),'Detecting soil salinity');
     assert.ok(values.some(v=>v>0 && v<100) && values.includes(100));
     assert.equal(await page.locator('.scan-track').count(),0);
     assert.equal((await page.locator('.grid-summary').innerText()).replace(/\s+/g,' '),'5m resolution Refresh');
@@ -71,6 +84,15 @@ test('personal scans show progress, a compact label and distinct medium and high
     assert.equal(await page.locator('.risk-layer').count(),1);
     assert.equal(await page.locator('.flag.low').count(),0);
     assert.equal(await page.locator('.flag.moderate').count(),1-flags);
+    const saved=await page.evaluate(()=>localStorage.waha_personal_farm);
+    await page.locator('#tiles').click({position:{x:120,y:125}});
+    assert.equal(await page.locator('.spot-pin .pin-caption').innerText(),'Selected spot');
+    assert.equal(await page.locator('.selection-text strong').innerText(),'Single spot');
+    assert.equal(await page.locator('.grid-summary').count(),0);
+    await page.locator('[data-action=returnFarm]').click();
+    assert.equal(await page.locator('.selection-text strong').innerText(),'Farm area');
+    assert.equal(await page.locator('.spot-pin').count(),0);
+    assert.equal(await page.evaluate(()=>localStorage.waha_personal_farm),saved);
     assert.deepEqual(errors,[]);
     await page.close();
   }

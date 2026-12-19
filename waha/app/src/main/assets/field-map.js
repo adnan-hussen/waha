@@ -44,17 +44,27 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
     map.remove();
   }
 
+  function pinContent(label) {
+    return `<span class="pin-drop">${Art.icon('pin')}<span class="pin-caption" dir="auto">${label}</span></span>`;
+  }
+  function pulse(marker) {
+    const node=marker?.getElement();
+    if(!node || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    node.querySelector('.pin-drop,.flag')?.animate([
+      {translate:'0 -10px',opacity:.6},{translate:'0 2px',opacity:1,offset:.7},{translate:'0 0'}
+    ],{duration:280,easing:'ease-out'});
+  }
   let outline, halo;
   if (boundary) {
     const options={radius:boundary.radius, interactive:false, fill:false, opacity:1};
     halo=L.circle(position(boundary),{...options,color:'#222715',weight:5,opacity:.65}).addTo(map);
     outline=L.circle(position(boundary),{...options,color:'#fff',weight:2.5,
-      fill:true,fillColor:'#c7ed80',fillOpacity:.19}).addTo(map);
+      fill:true,fillColor:'#c7ed80',fillOpacity:editor ? .26 : .1}).addTo(map);
   }
   function fit() {
     if (!outline) return map.fitBounds(plots.map(position),{padding:[54,52],maxZoom:14,animate});
     map.fitBounds(outline.getBounds(),{
-      paddingTopLeft:[22,editor?24:48],paddingBottomRight:[22,editor?44:70],maxZoom:19,animate:false
+      paddingTopLeft:[editor?30:22,editor?36:48],paddingBottomRight:[editor?30:22,editor?54:70],maxZoom:19,animate:false
     });
   }
   if (boundary && !guide && (editor || plots.includes(target))) fit();
@@ -62,11 +72,33 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
   if (editor) {
     const found=L.layerGroup().addTo(map);
     const pin=L.marker(position(boundary),{draggable:true,autoPan:true,title:t.moveCenter,
-      icon:L.divIcon({className:'farm-center',iconSize:[38,44],iconAnchor:[19,42],html:Art.icon('pin')})
+      icon:L.divIcon({className:'farm-center',iconSize:[38,44],iconAnchor:[19,42],html:pinContent(t.farmCenter)})
     }).addTo(map);
+    pin.getElement().setAttribute('aria-label',t.moveCenter);
+    const edge=()=>outline.getBounds().getEast();
+    const rim=()=>[boundary.lat,edge()];
+    const spoke=L.polyline([position(boundary),rim()],{interactive:false,color:'#fff',weight:2,dashArray:'5 4'}).addTo(map);
+    const handle=L.marker(rim(),{draggable:true,autoPan:false,keyboard:false,title:t.resizeCircle,
+      icon:L.divIcon({className:'radius-grip',iconSize:[44,44],html:'<span>↔</span>'})
+    }).addTo(map);
+    handle.getElement().setAttribute('aria-label',t.resizeCircle);
     function draw() {
       for(const circle of [halo,outline]) circle.setLatLng(position(boundary)).setRadius(boundary.radius);
+      spoke.setLatLngs([position(boundary),rim()]);
+      handle.setLatLng(rim());
       editor.changed();
+    }
+    handle.on('drag',()=>{
+      const distance=map.distance(position(boundary),handle.getLatLng());
+      boundary.radius=Math.max(FarmArea.min,Math.min(FarmArea.max,Math.round(distance/FarmArea.step)*FarmArea.step));
+      draw();
+    });
+    handle.on('dragend',()=>{draw();ensureVisible();});
+    pin.on('dragstart',()=>pin.getElement().classList.add('moving'));
+    pin.on('click',()=>pulse(pin));
+    function settle() {
+      pin.getElement().classList.remove('moving');
+      pulse(pin);
     }
     function move({lat,lng},center=true) {
       boundary.lat=Number(lat.toFixed(5));
@@ -74,6 +106,8 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
       pin.setLatLng(position(boundary));
       draw();
       if(center) fit();
+      else ensureVisible();
+      settle();
     }
     map.on('click',e=>move(e.latlng));
     pin.on('drag',()=>{
@@ -119,6 +153,9 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
 
   function pinIcon(p) {
     const tier = p.prediction.tierKey;
+    if(!guide && !plots.includes(p)) {
+      return L.divIcon({className:'spot-pin',iconSize:[38,44],iconAnchor:[19,42],html:pinContent(t.tappedSpot)});
+    }
     if (!guide && (boundary ? !p.patch : tier==='low')) {
       return L.divIcon({className:'grid-cursor '+tier,iconSize:[14,14]});
     }
@@ -135,6 +172,7 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
   let overlay;
   function drawRisk(data,next) {
     overlay?.remove();
+    overlay=null;
     for(const pin of pins.values()) pin.remove();
     pins.clear();
     plots=next;
@@ -158,6 +196,7 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
     function show(p,i) {
       if(boundary && !guide && (!p.patch || !bounds.contains(position(p)))) return;
       const pt=map.latLngToLayerPoint(position(p));
+      if(custom && !plots.includes(target) && pt.distanceTo(map.latLngToLayerPoint(position(target)))<44) return;
       const x=Math.round(pt.x/24), y=Math.round(pt.y/24);
       if(boundary && occupied.has(x+','+y)) return;
       for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) occupied.add((x+a)+','+(y+b));
@@ -180,6 +219,12 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
   }
   function select(p,center=true) {
     target=p;
+    const isSpot=!guide && !plots.includes(p);
+    if(outline && !guide) {
+      outline.setStyle({fillOpacity:isSpot ? .02 : .1,dashArray:isSpot?'6 6':null});
+      halo.setStyle({opacity:isSpot ? .25 : .65});
+      overlay?.setOpacity(isSpot ? .3 : 1);
+    }
     custom?.remove();
     custom=null;
     if(!guide && (!plots.includes(p) || (boundary && !p.patch))) {
@@ -188,8 +233,10 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
     }
     if(center && boundary && plots.includes(p)) {
       if(!map.getBounds().contains(position(p))) map.panTo(position(p),{animate:false});
-    } else if(center) map.setView(position(p),plots.includes(p)?14:map.getZoom(),{animate:false});
+    } else if(center && isSpot) map.panTo(position(p),{animate,duration:.22});
+    else if(center) map.setView(position(p),14,{animate:false});
     renderPins();
+    if(center || isSpot) pulse(custom || pins.get(p));
   }
   if(boundary && !guide) {
     drawRisk(risk,plots);
@@ -213,6 +260,7 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
     update(p) {
       const pin=pins.get(p) || (p===target?custom:null);
       if (!pin) return;
+      if(pin===custom && !plots.includes(p)) return;
       pin.setIcon(pinIcon(p));
       pin.getElement().classList.toggle('chosen', p === target);
       pin.getElement().setAttribute('aria-label', plotName(p)+' · '+t.tiers[p.prediction.tierKey]);

@@ -323,7 +323,6 @@
     return `<div class="frame">
       <div id="tiles" dir="ltr" aria-label="${t.tabs.map}"></div>
       <div id="coords" dir="ltr"></div>
-      ${guide?'':button('chooseArea',icon('pin')+(activeFarm().boundary?t.editArea:t.selectFarm),'select-area')}
       <div class="controls">
         ${guide?'':button('guide',icon('nav')+t.guideMe,'guide')}
         ${guide?'':tool('fit','fit',activeFarm().boundary?t.fitArea:t.allPlots)}
@@ -336,7 +335,13 @@
       <header>${button('scan',`<h1><bdi>${esc(farmDisplayName(activeFarm()))}</bdi>${icon('down')}</h1>`,'title')}
         <p><bdi>${esc(description('crop'))}</bdi> · <bdi>${esc(description('irrigation'))}</bdi>${activeFarm().boundary?' · '+activeFarm().boundary.radius+' '+t.meters:''}</p>
       </header>
-      ${mapFrame()}
+      <div class="map-panel">${mapFrame()}
+        <div class="map-selection">
+          <div class="selection-text" role="status"></div>
+          ${button('chooseArea',icon('map')+(activeFarm().boundary?t.editArea:t.selectFarm),'area-action')}
+          ${button('returnFarm',icon('back')+t.returnFarm,'area-action','hidden')}
+        </div>
+      </div>
       <div class="legend">
         <span class="status low"><i></i>${t.legendLow}</span><span class="status moderate"><i></i>${t.legendMod}</span>
         <span class="status high"><i></i>${t.legendHigh}</span>
@@ -355,10 +360,28 @@
   const drivers = p => p.prediction.drivers.map(k=>t.drivers[k]).join(' ');
   const advice = p => briefs.get(adviceKey(p))?.text || localActionableAdvice(p);
   const listen = id => button('listen',icon('sound')+t.listen,'listen',`data-audio="${id}"`);
+  function showSelection() {
+    const panel=$('.map-panel');
+    const state=spot?'spot':activeFarm().boundary?'area':'plots';
+    if(panel.dataset.selection===state) return;
+    panel.dataset.selection=state;
+    const title=spot?t.spotLabel:state==='area'?t.areaLabelMap:t.allPlots;
+    const hint=spot?t.spotTip:state==='area'?t.areaTip:t.plotTip;
+    panel.querySelector('.selection-text').innerHTML=`<strong>${icon(spot?'pin':'map')}${title}</strong><small>${hint}</small>`;
+    panel.querySelector('[data-action=chooseArea]').hidden=!!spot;
+    panel.querySelector('[data-action=returnFarm]').hidden=!spot;
+  }
+  function returnFarm() {
+    pendingLocation=null;
+    clearTimeout(locationTimeout);
+    pick(plotIndex);
+    map.fit();
+  }
   function report() {
+    showSelection();
     const p=target();
     coordinates(p);
-    const single=activeFarm().boundary && activeFarm().plots.length===1 && !spot;
+    const single=spot || (activeFarm().boundary && activeFarm().plots.length===1);
     $('#details').innerHTML=gridSummary()+`<div class="plot">
       ${single?'':tool('previous','back',t.prevPlot)}
       ${single?`<div class="title"><h2>${plotDisplayName(p)}</h2>${status(p)}</div>`:button('plots',`<h2>${plotDisplayName(p)}${icon('down')}</h2>${status(p)}`,'title')}
@@ -705,19 +728,21 @@
   let gridWorker;
   function gridSummary() {
     const f=activeFarm();
-    if(!f.boundary) return '';
     const busy=!!gridWorker;
+    if(!f.boundary || (spot && !busy)) return '';
     return `<div class="grid-summary">
-      <strong title="${t.gridHint}">${icon('fit')}${t.resolution}</strong>
-      ${button('rescan',icon('refresh')+t.refresh,'reload',busy?'disabled':'')}
-      ${busy?`<div class="scan-track" role="progressbar" aria-label="${t.scanning}" aria-valuenow="${f.progress}"
-        style="--progress:${f.progress}%"><span></span></div>`:''}
+      ${busy?`<strong>${spot?t.scanFarm:t.scanning}</strong><bdi class="scan-percent">${f.progress}%</bdi>
+        <div class="scan-track" role="progressbar" aria-label="${t.scanFarm}" aria-valuenow="${f.progress}"
+          style="--progress:${f.progress}%"><span></span></div>`:
+        `<strong title="${t.gridHint}">${icon('fit')}${t.resolution}</strong>
+        ${button('rescan',icon('refresh')+t.refresh,'reload')}`}
       ${!busy && f.failed?`<small role="alert">${t.scanError}</small>`:''}</div>`;
   }
   function setProgress(f,value) {
     f.progress=value;
     const bar=$('.scan-track');
     if(!bar) return;
+    $('.scan-percent').textContent=value+'%';
     bar.setAttribute('aria-valuenow',value);
     bar.style.setProperty('--progress',value+'%');
   }
@@ -993,6 +1018,7 @@
   window.back = () => {
     if(voiceSession) { cancelVoice(); return true; }
     if($('dialog[open]')) { $('dialog[open]').close(); return true; }
+    if(route==='map' && spot) {returnFarm();return true;}
     if(route==='setup' && setupFrom==='login' && owner) { native.signOut(); return true; }
     const prev={welcome:'languages',guidance:'welcome',login:'guidance',email:'login',
       setup:setupFrom,guide:'map',scan:'map',chat:'map',profile:'map'}[route];
@@ -1024,7 +1050,7 @@
       map.layer(street);
       el.setAttribute('aria-label',street?t.mapLayerSat:t.mapLayerStreet);
     },
-    chooseArea,importGuest,
+    chooseArea,importGuest,returnFarm,
     rescan:()=>scanGrid(true),
     refresh:()=>{
       if(route==='scan') {
@@ -1034,7 +1060,7 @@
         report();
       }
     },
-    fit:()=>map.fit(),
+    fit:()=>spot?returnFarm():map.fit(),
     locate,
     view:()=>{ spot=asSpot(scan); go('map'); },
     plots:plotList,

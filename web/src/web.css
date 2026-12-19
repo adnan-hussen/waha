@@ -61,7 +61,10 @@ body {padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-
   .farm header p {font-size:16px;margin-inline:0;max-width:none}
   .farm .legend {grid-area:1/2;border:0;flex-wrap:wrap;gap:12px 20px}
   .legend .status {font-size:14px}
-  .farm .frame,.walk .frame {grid-area:2/1/-1/2;height:auto;min-height:460px}
+  .map-panel,.walk .frame {grid-area:2/1/-1/2;height:auto;min-height:460px}
+  .map-panel {display:flex;flex-direction:column}
+  .farm .frame {height:auto;flex:1;min-height:385px}
+  .map-selection {border:0;padding-bottom:0}
   #details {grid-area:2/2;min-width:0}
   .plot {padding-top:0}
   .farm .meta {padding-block:14px 22px}

@@ -42,8 +42,9 @@ window.openFarmPicker = ({t,lang,start,confirm,editingSetup,replacing}) => {
   function changed() {
     const distance=format(boundary.radius)+' '+t.meters;
     find('#distance').textContent=distance;
+    slider.value=boundary.radius;
     slider.setAttribute('aria-valuetext',distance);
-    find('.size').textContent=format(Math.PI*boundary.radius**2/10000,2)+' '+t.hectares+'  ·  '+
+    find('.size').textContent=t.areaLabelMap+' · '+format(Math.PI*boundary.radius**2/10000,2)+' '+t.hectares+'  ·  '+
       '\u2066'+boundary.lat.toFixed(5)+', '+boundary.lon.toFixed(5)+'\u2069';
     find('[data-picker=less]').disabled=boundary.radius<=FarmArea.min;
     find('[data-picker=more]').disabled=boundary.radius>=FarmArea.max;
