@@ -1,12 +1,12 @@
 # Waha · واحة
 
-**Soil salinity monitoring and irrigation guidance for Android and the web.**
+**Soil salinity monitoring and irrigation guidance for farmers, available for Android and web.**
 
 [Open Waha in your browser](https://waha-aldhafra.vercel.app) · [Android setup](#running-the-android-app) · [Web setup](#running-the-web-app)
 
-Waha helps farmers in Al Dhafra, UAE, spot areas where salt may be building up. Choose a farm on the map, compare estimates from recent satellite images and follow GPS directions to a plot. Ask Waha for practical guidance in **English, Arabic or Hindi** by text or voice.
+Waha helps farmers in Al Dhafra, UAE, spot areas where salt may be building up in their farm. It uses satellite spectral data and machine learning to measure salt build up in their soil and turns these detections into actionable guidance using generative AI. Ask Waha for practical guidance in **English, Arabic or Hindi** by text or voice.
 
-Sign in with Google or email to use the same farm on your phone and in your browser. Guest farms stay on the device or browser where you set them up.
+Sign in with Google or email to sync your data across many devices. You can also sign in as a Guest without credentials but data will stay stay on the device or browser where you set them up.
 
 ## Screenshots
 
@@ -24,12 +24,12 @@ Sign in with Google or email to use the same farm on your phone and in your brow
 |:---:|:---:|
 | ![Desktop farm picker showing a 200-metre radius](docs/screenshots/web-picker.png) | ![Desktop map showing the selected plot, observation date and guidance](docs/screenshots/web-map.png) |
 
-## Key Features
+## Technical Features
 
 - **Languages** — English, Arabic and Hindi.
 - **On-Device Salinity Model (`waha/app/src/main/assets/xgb_model.json`):** Runs exported XGBoost models trained on Al Dhafra Sentinel-2 L2A, Copernicus DEM, Landsat 8/9 thermal, Sentinel-1 / ALOS PALSAR-2, ISRIC SoilGrids, and Environment Agency – Abu Dhabi (EAD) open spatial layers (`77.8%` 5-fold polygon-grouped farmland accuracy on the balanced agricultural dataset).
 - **Interactive Farm Map & GPS Walking Guide:** Tap any plot to see what was noticed and what to do next, or follow the live GPS compass and distance to walk directly to a flagged plot.
-- **Gemini AI Text & Audio Guidance:** Uses Firebase AI Logic with **Gemini Flash-Lite (`gemini-3.5-flash-lite`)** for crop- and irrigation-aware advice and **Gemini 3.8 TTS (`gemini-3.8-flash-tts`)** for spoken guidance (with Android `TextToSpeech` fallback and `SpeechRecognizer` voice input).
+- **AI Text & Audio Guidance:** Uses Firebase AI Logic with **Gemini AI models for crop- and irrigation-aware advice and **Gemini 3.8 TTS for spoken guidance.
 - **Google Firebase Authentication:** Supports Google Sign-In and email/password. **Continue as guest** keeps farm settings on the device.
 
 ---
