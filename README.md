@@ -48,9 +48,9 @@ To change the circle later, tap **Edit area** on the map. To update your crop or
 
 | Map label | What it means | What to do |
 | --- | --- | --- |
-| 🟢 Healthy | Low estimated risk | Keep an eye on the area during routine checks. |
-| 🟠 Watch | Medium estimated risk | Check the soil and nearby irrigation lines for early signs of trouble. |
-| 🔴 Attention | High estimated risk | Inspect this area first and consider a soil test to confirm the estimate. |
+| 🟢 Healthy | Low estimated risk 
+| 🟠 Watch | Medium estimated risk
+| 🔴 Attention | High estimated risk
 
 Tap a flag to see **What we noticed** and **What you can do**. One flag can represent several nearby spots with the same risk level. Tap **Listen** to hear the advice or **Guide me here** to see the direction and distance to the selected location. Allow location access when prompted.
 
