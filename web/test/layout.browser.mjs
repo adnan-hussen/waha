@@ -38,7 +38,7 @@ test('the web layout adapts while the farm picker and map are open',async t=>{
   }
 });
 
-test('personal grids work offline and flag only connected high-risk areas',async t=>{
+test('personal scans show progress, a compact label and distinct medium and high flags',async t=>{
   const browser=await chromium.launch({channel:'chrome'});
   t.after(()=>browser.close());
   const root=new URL('../.vercel/output/static/',import.meta.url);
@@ -55,12 +55,22 @@ test('personal grids work offline and flag only connected high-risk areas',async
       Object.assign(localStorage,{waha_lang:'en',waha_setup_done:'1',waha_guest:'1',
         waha_farm_id:'personal',waha_personal_farm:JSON.stringify({boundary})});
     },{lat,lon,radius:50});
+    await page.addInitScript(()=>{
+      window.progress=[];
+      new MutationObserver(changes=>{
+        for(const {target} of changes) if(target.matches('.scan-track')) window.progress.push(+target.getAttribute('aria-valuenow'));
+      }).observe(document,{subtree:true,attributes:true,attributeFilter:['aria-valuenow']});
+    });
     await page.goto('http://localhost/');
     await page.waitForSelector('.grid-summary .reload:enabled',{timeout:10000});
-    assert.match(await page.locator('.grid-summary').innerText(),/317 estimates · 0 from recent imagery · 317 from saved data/);
+    const values=await page.evaluate(()=>window.progress);
+    assert.ok(values.some(v=>v>0 && v<100) && values.includes(100));
+    assert.equal(await page.locator('.scan-track').count(),0);
+    assert.equal((await page.locator('.grid-summary').innerText()).replace(/\s+/g,' '),'5m resolution Refresh');
     assert.equal(await page.locator('.flag.high').count(),flags);
-    assert.equal(await page.locator('.risk-layer').count(),flags);
-    assert.equal(await page.locator('.flag.low,.flag.moderate').count(),0);
+    assert.equal(await page.locator('.risk-layer').count(),1);
+    assert.equal(await page.locator('.flag.low').count(),0);
+    assert.equal(await page.locator('.flag.moderate').count(),1-flags);
     assert.deepEqual(errors,[]);
     await page.close();
   }

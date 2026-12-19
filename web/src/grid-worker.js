@@ -23,13 +23,14 @@ async function raster(asset,center,radius,signal) {
   };
 }
 
-async function imagery({lon,lat,radius}) {
+async function imagery({lon,lat,radius},progress) {
   const signal=AbortSignal.timeout(35000);
   const params=new URLSearchParams({collections:'sentinel-2-l2a',bbox:[lon-0.00001,lat-0.00001,lon+0.00001,lat+0.00001].join(','),
     limit:6,datetime:new Date(Date.now()-45*86400000).toISOString()+'/..'});
   const response=await fetch('https://earth-search.aws.element84.com/v1/search?'+params,{signal,credentials:'omit'});
   if(!response.ok) throw Error('Search failed');
   const {features}=await response.json();
+  progress(12);
   for(const item of features.sort((a,b)=>Date.parse(b.properties.datetime)-Date.parse(a.properties.datetime))) {
     const zone=item.properties['proj:epsg']-32600;
     if(![39,40].includes(zone)) continue;
@@ -44,8 +45,13 @@ async function imagery({lon,lat,radius}) {
       }
     }
     if(!clear) continue;
-    const channels=await Promise.all(Object.entries(bands).filter(([key])=>key!=='scl').map(async ([key,name])=>
-      [name,await raster(item.assets[key],center,radius,signal)]));
+    progress(20);
+    let ready=0;
+    const channels=await Promise.all(Object.entries(bands).filter(([key])=>key!=='scl').map(async ([key,name])=>{
+      const read=await raster(item.assets[key],center,radius,signal);
+      progress(20+5*++ready);
+      return [name,read];
+    }));
     const captured=Date.parse(item.properties.datetime);
     return p=>{
       const coord=fromLatLon(p.lat,p.lon,zone),scl=mask(coord);
@@ -62,7 +68,15 @@ self.onmessage=async ({data:{assets,boundary}})=>{
   self.WahaNative={readAsset:name=>assets[name]};
   const grid=RiskGrid.geometry(boundary);
   const samples=WahaModel.nearbySamples(boundary);
-  const read=await imagery(boundary).catch(()=>null);
+  let last=0;
+  function progress(value) {
+    if(value<=last) return;
+    last=value;
+    self.postMessage({progress:value});
+  }
+  progress(5);
+  const read=await imagery(boundary,progress).catch(()=>null);
+  progress(45);
   const tiers=new Uint8Array(grid.side**2);
   const recent=new Uint8Array(tiers.length);
   let updated=0,total=0;
@@ -77,13 +91,14 @@ self.onmessage=async ({data:{assets,boundary}})=>{
   }
   let processed=0;
   grid.each(i=>{
-    if(++processed%16384===0) self.postMessage({progress:Math.floor(processed*100/grid.count)});
+    progress(45+Math.floor(50*processed++/grid.count));
     const p=estimate(i,true);
     if(!p) return;
     total++;
     if(p.captured) {updated++;recent[i]=1;}
     tiers[i]=p.prediction.tier;
   });
+  progress(95);
   const flags=RiskGrid.patches(tiers,grid.side,recent).map(({index,size})=>({...estimate(index),index,size}));
   self.postMessage({tiers,total,updated,flags},[tiers.buffer]);
 };

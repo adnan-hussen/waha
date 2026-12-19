@@ -706,15 +706,20 @@
   function gridSummary() {
     const f=activeFarm();
     if(!f.boundary) return '';
-    const result=f.risk,format=n=>n.toLocaleString(state.lang);
-    const title=gridWorker?t.scanning+(f.progress?' '+f.progress+'%':''):f.failed?t.scanError:!result?'':result.flags.length?
-      t.patches+' · '+format(result.flags.length):t.noPatches;
-    const missing=result?RiskGrid.geometry(f.boundary).count-result.total:0;
-    const stats=result?t.gridStats.replace('{total}',format(result.total)).replace('{fresh}',format(result.updated))
-      .replace('{saved}',format(result.total-result.updated))+(missing?' · '+t.outsideCount.replace('{count}',format(missing)):''):'';
-    return `<div class="grid-summary" role="status"><div><strong>${title}</strong>
-      ${button('rescan',icon('refresh')+t.refresh,'reload',gridWorker?'disabled':'')}</div>
-      ${stats?'<small>'+stats+'</small>':''}<small>${t.gridInfo}</small></div>`;
+    const busy=!!gridWorker;
+    return `<div class="grid-summary">
+      <strong title="${t.gridHint}">${icon('fit')}${t.resolution}</strong>
+      ${button('rescan',icon('refresh')+t.refresh,'reload',busy?'disabled':'')}
+      ${busy?`<div class="scan-track" role="progressbar" aria-label="${t.scanning}" aria-valuenow="${f.progress}"
+        style="--progress:${f.progress}%"><span></span></div>`:''}
+      ${!busy && f.failed?`<small role="alert">${t.scanError}</small>`:''}</div>`;
+  }
+  function setProgress(f,value) {
+    f.progress=value;
+    const bar=$('.scan-track');
+    if(!bar) return;
+    bar.setAttribute('aria-valuenow',value);
+    bar.style.setProperty('--progress',value+'%');
   }
   function scanGrid(force=false) {
     const f=activeFarm();
@@ -736,26 +741,35 @@
       worker.onmessage=({data})=>{
         if(worker!==gridWorker) return;
         if(data.progress) {
-          f.progress=data.progress;
-          const label=$('.grid-summary strong');
-          if(label) label.textContent=t.scanning+' '+data.progress+'%';
+          setProgress(f,data.progress);
           return;
         }
         if(!data.total || (f.risk?.updated && !data.updated)) return fail();
         worker.terminate();
-        gridWorker=null;
-        f.failed=false;
-        f.risk=data;
-        const selected=target();
-        const flags=data.flags.map((p,i)=>({...p,patch:true,id:'risk_'+Satellite.key(p),
-          name:Object.fromEntries(Object.entries(WAHA_I18N).map(([lang,dict])=>[lang,dict.patch+' '+(i+1)]))}));
-        f.plots=flags.length?flags:[f.center];
-        plotIndex=Math.max(0,f.plots.findIndex(p=>p.id===selected.id));
-        if(!spot) stopAudio();
-        map.drawRisk(data,f.plots);
-        map.select(target(),false);
-        report();
-        if($('.farm dialog[open]')) plotList();
+        setProgress(f,100);
+        const finish=()=>{
+          if(worker!==gridWorker) return;
+          gridWorker=null;
+          f.failed=false;
+          f.risk=data;
+          const selected=target();
+          const counts={patch:0,mediumPatch:0};
+          const flags=data.flags.map(p=>{
+            const key=p.prediction.tier===2?'patch':'mediumPatch';
+            const number=++counts[key];
+            return {...p,patch:true,id:'risk_'+Satellite.key(p),
+              name:Object.fromEntries(Object.entries(WAHA_I18N).map(([lang,dict])=>[lang,dict[key]+' '+number]))};
+          });
+          f.plots=flags.length?flags:[f.center];
+          plotIndex=Math.max(0,f.plots.findIndex(p=>p.id===selected.id));
+          if(!spot) stopAudio();
+          map.drawRisk(data,f.plots);
+          map.select(target(),false);
+          report();
+          if($('.farm dialog[open]')) plotList();
+        };
+        if(matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+        else setTimeout(finish,300);
       };
       const assets={};
       for(const name of ['al_dhafra_farms.json','xgb_model.json']) assets[name]=native.readAsset(name);

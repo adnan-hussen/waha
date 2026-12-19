@@ -19,7 +19,7 @@ globalThis.RiskGrid=(()=>{
   function patches(tiers,side,recent) {
     const seen=new Uint8Array(tiers.length), queue=new Int32Array(tiers.length), result=[];
     for(let i=0;i<tiers.length;i++) {
-      if(tiers[i]!==2 || seen[i]) continue;
+      if(!tiers[i] || seen[i]) continue;
       let end=1,sx=0,sy=0;
       queue[0]=i;
       seen[i]=1;
@@ -28,7 +28,7 @@ globalThis.RiskGrid=(()=>{
         sx+=x;sy+=y;
         for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
           const next=j+dy*side+dx;
-          if(x+dx<0 || x+dx>=side || seen[next] || tiers[next]!==2) continue;
+          if(x+dx<0 || x+dx>=side || seen[next] || tiers[next]!==tiers[i]) continue;
           queue[end++]=next;
           seen[next]=1;
         }
@@ -41,7 +41,7 @@ globalThis.RiskGrid=(()=>{
       }
       result.push({index,size:end});
     }
-    return result.sort((a,b)=>b.size-a.size);
+    return result.sort((a,b)=>tiers[b.index]-tiers[a.index] || b.size-a.size);
   }
   return {geometry,patches,spacing};
 })();

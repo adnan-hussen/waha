@@ -31,12 +31,13 @@ test('grid follows the circle, includes its center and uses 5 metre spacing',()=
   }
 });
 
-test('only high-risk cells form patches, with no wrapping between rows',()=>{
+test('high and medium patches stay separate and never wrap between rows',()=>{
   const tiers=Uint8Array.from([2,1,0,2, 0,2,1,0, 0,0,0,2, 2,0,0,2]);
   const flags=RiskGrid.patches(tiers,4);
-  assert.deepEqual(flags.map(p=>p.size),[2,2,1,1]);
-  assert.ok(flags.every(p=>tiers[p.index]===2));
-  assert.deepEqual(RiskGrid.patches(new Uint8Array(9).fill(1),3),[]);
+  assert.deepEqual(flags.map(p=>p.size),[2,2,1,1,2]);
+  assert.deepEqual(flags.map(p=>tiers[p.index]),[2,2,2,2,1]);
+  assert.deepEqual(RiskGrid.patches(new Uint8Array(9),3),[]);
+  assert.deepEqual(RiskGrid.patches(new Uint8Array(9).fill(1),3),[{index:4,size:9}]);
   assert.deepEqual(RiskGrid.patches(new Uint8Array(9).fill(2),3),[{index:4,size:9}]);
 });
 

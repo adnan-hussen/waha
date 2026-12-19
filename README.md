@@ -46,7 +46,7 @@ Tap **Choose on map** during setup or **Select farm** on the map. With Google Ma
 
 Tap the farm center, drag the pin, or use the location button while on the farm. Adjust the radius from 50 to 1,500 metres in 25-metre steps. The circle approximates the farm area. Regional soil survey polygons do not identify property boundaries.
 
-Saving a circle starts a scan at 5 m intervals in both directions. A 200 m radius gives 5,025 grid points. Waha shades high-risk cells and groups adjacent ones, including diagonals, under one flag per patch. Zoom in to separate nearby flags or use the list to visit each patch. Tap anywhere to check an individual location. Tap **Edit area** to move or resize the circle. Waha stores one personal area on this device. You can switch to a regional farm under **Farms** and return to your saved area. Regional plots use the area name and a number.
+Saving a circle starts a scan at 5 m intervals in both directions. A 200 m radius gives 5,025 grid points. Waha shades medium-risk cells amber and high-risk cells red. Adjacent cells of the same risk level, including diagonals, share one flag per patch. Zoom in to separate nearby flags or use the list to visit each patch. Tap anywhere to check an individual location. Tap **Edit area** to move or resize the circle. Waha stores one personal area on this device. You can switch to a regional farm under **Farms** and return to your saved area. Regional plots use the area name and a number.
 
 [View the farm picker](docs/screenshots/select-farm.png)
 
@@ -60,7 +60,7 @@ Google Maps on Android and the web supplies labeled satellite and street views w
 
 ## Satellite monitoring
 
-For a personal farm, the open map scans the grid in a worker. It sends the farm location to Earth Search and reads relevant image windows from the public Sentinel-2 cloud-optimized GeoTIFFs on AWS. One scene supplies the optical inputs where clear land pixels are available. The summary counts recent and saved estimates separately. Unsupported points are excluded. The 5 m interval describes sample spacing. Satellite pixels span 10–20 m, baseline data may be much coarser, and adjoining estimates can share the same inputs. Check flagged areas in the field.
+For a personal farm, the open map scans the grid in a worker. It sends the farm location to Earth Search and reads relevant image windows from the public Sentinel-2 cloud-optimized GeoTIFFs on AWS. One scene supplies the optical inputs where clear land pixels are available. The progress bar tracks image retrieval and grid processing. Points without clear imagery use saved estimates. Unsupported points are excluded. The 5 m interval describes sample spacing. Satellite pixels span 10–20 m, baseline data may be much coarser, and adjoining estimates can share the same inputs. Check flagged areas in the field.
 
 The map repeats the area scan hourly while active. Android background monitoring checks the center of a personal farm or the reference plots of a preset farm. Waha checks those coordinates when the map opens and schedules an hourly Android job while connected. Android may defer background runs. Tap **Refresh** to check the selected point immediately. The observation date shows when the image was captured. Open **About this estimate** for the last successful check. New imagery depends on satellite passes, processing and clear pixels.
 

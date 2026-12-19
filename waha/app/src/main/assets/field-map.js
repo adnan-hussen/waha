@@ -119,7 +119,7 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
 
   function pinIcon(p) {
     const tier = p.prediction.tierKey;
-    if (!guide && (boundary ? !p.patch : tier!=='high')) {
+    if (!guide && (boundary ? !p.patch : tier==='low')) {
       return L.divIcon({className:'grid-cursor '+tier,iconSize:[14,14]});
     }
     const symbol = {low:'check',moderate:'watch',high:'warn'}[tier];
@@ -144,7 +144,8 @@ window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guid
     canvas.width=canvas.height=side;
     const ctx=canvas.getContext('2d'),image=ctx.createImageData(side,side);
     data.tiers.forEach((tier,i)=>{
-      if(tier===2) image.data.set([211,58,24,136],i*4);
+      if(tier===2) image.data.set([211,58,24,144],i*4);
+      else if(tier===1) image.data.set([239,162,25,99],i*4);
     });
     ctx.putImageData(image,0,0);
     const dy=side*north/2,dx=side*east/2;
