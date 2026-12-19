@@ -47,7 +47,7 @@ To change the circle later, tap **Edit area** on the map. To update your crop or
 ### 3. Read the map
 
 | Map label | What it means |
-| --- | --- | --- |
+| --- | --- |
 | 🟢 Healthy | Low estimated risk |
 | 🟠 Watch | Medium estimated risk|
 | 🔴 Attention | High estimated risk|
