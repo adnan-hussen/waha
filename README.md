@@ -4,7 +4,7 @@
 
 [Open Waha in your browser](https://waha-aldhafra.vercel.app) · [Android setup](#running-the-android-app) · [Web setup](#running-the-web-app)
 
-Waha helps farmers in Al Dhafra, UAE, spot areas where salt may be building up in their farm. It uses satellite spectral data and machine learning to measure salt build up in their soil and turns these detections into actionable guidance using generative AI. Ask Waha for practical guidance in **English, Arabic or Hindi** by text or voice.
+Waha helps farmers in Al Dhafra, UAE, spot areas where salt may be building up in their farm. It uses satellite spectral data and machine learning to easily measure salt levels in their soil without performing soil lab tests or using expensive sensors. It also turns these detections into actionable guidance using generative AI. Ask Waha for practical guidance in **English, Arabic or Hindi** by text or voice.
 
 Sign in with Google or email to sync your data across many devices. You can also sign in as a Guest without credentials but data will stay stay on the device or browser where you set them up.
 
