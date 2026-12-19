@@ -20,6 +20,13 @@ Use the website in your browser, or open **Waha.apk** on a phone running Android
 |:---:|:---:|
 | ![Desktop farm picker showing a 200-metre radius](docs/screenshots/web-picker.png) | ![Desktop map showing the selected plot, observation date and guidance](docs/screenshots/web-map.png) |
 
+## Changes since Milestone 3
+
+- Replaced five fixed sampling points with a 5 m grid across the selected farm.
+- Grouped medium- and high-risk areas under amber and red flags.
+- Added a draggable farm boundary, a single-spot view and a scan progress bar.
+- Published the Android APK on GitHub Releases.
+
 ## How to use Waha
 
 ### 1. Set up your farm
