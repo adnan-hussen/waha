@@ -46,11 +46,11 @@ To change the circle later, tap **Edit area** on the map. To update your crop or
 
 ### 3. Read the map
 
-| Map label | What it means 
+| Map label | What it means |
 | --- | --- | --- |
-| 🟢 Healthy | Low estimated risk 
-| 🟠 Watch | Medium estimated risk
-| 🔴 Attention | High estimated risk
+| 🟢 Healthy | Low estimated risk |
+| 🟠 Watch | Medium estimated risk|
+| 🔴 Attention | High estimated risk|
 
 Tap a flag to see **What we noticed** and **What you can do**. One flag can represent several nearby spots with the same risk level. Tap **Listen** to hear the advice or **Guide me here** to see the direction and distance to the selected location. Allow location access when prompted.
 
