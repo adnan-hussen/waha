@@ -6,6 +6,20 @@ Waha helps farmers in Al Dhafra, UAE, find places where salt may be building up 
 
 Use the website in your browser, or open **Waha.apk** on a phone running Android 7.0 or later and tap **Install**. You can also find the APK under **Assets** in [GitHub Releases](https://github.com/adnan-hussen/waha/releases).
 
+## Android
+
+| Welcome | Sign in | Select a farm | Soil estimate |
+|:---:|:---:|:---:|:---:|
+| ![Welcome screen with a 3D date palm](docs/screenshots/welcome.png) | ![Google, email and guest access](docs/screenshots/sign-in.png) | ![Adjustable farm radius and 5 m grid near Liwa](docs/screenshots/select-farm.png) | ![Farm map showing soil salinity risk near Liwa](docs/screenshots/home.png) |
+
+[Launch screen](docs/screenshots/splash.png) · [Language selection](docs/screenshots/language.png) · [Farm settings](docs/screenshots/farm-setup.png)
+
+## Web
+
+| Select a farm | Monitor a plot |
+|:---:|:---:|
+| ![Desktop farm picker showing a 200-metre radius](docs/screenshots/web-picker.png) | ![Desktop map showing the selected plot, observation date and guidance](docs/screenshots/web-map.png) |
+
 ## How to use Waha
 
 ### 1. Set up your farm
@@ -44,22 +58,6 @@ The 5 m label describes the spacing between estimates. Nearby spots can share th
 ### 5. Ask a question
 
 Open **Ask Waha** and type or speak a question such as “What should I check around the drippers in this area?” If the assistant is unavailable, you can still read the guidance on the farm map.
-
-## Screenshots
-
-### Android
-
-| Welcome | Sign in | Select a farm | Soil estimate |
-|:---:|:---:|:---:|:---:|
-| ![Welcome screen with a 3D date palm](docs/screenshots/welcome.png) | ![Google, email and guest access](docs/screenshots/sign-in.png) | ![Adjustable farm radius and 5 m grid near Liwa](docs/screenshots/select-farm.png) | ![Farm map showing soil salinity risk near Liwa](docs/screenshots/home.png) |
-
-[Launch screen](docs/screenshots/splash.png) · [Language selection](docs/screenshots/language.png) · [Farm settings](docs/screenshots/farm-setup.png)
-
-### Web
-
-| Select a farm | Monitor a plot |
-|:---:|:---:|
-| ![Desktop farm picker showing a 200-metre radius](docs/screenshots/web-picker.png) | ![Desktop map showing the selected plot, observation date and guidance](docs/screenshots/web-map.png) |
 
 ## Map credits
 
