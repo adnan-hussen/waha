@@ -104,8 +104,8 @@ final class FarmSync {
         monitoring = keys;
         try {
             JSONArray points = new JSONArray(keys);
-            if (points.length()!=5) return;
-            for (int i=0; i<5; i++) {
+            if (points.length()>5) return;
+            for (int i=0; i<points.length(); i++) {
                 String key=points.getString(i);
                 if (!SentinelClient.validPoint(key)) continue;
                 uploaded.remove(key);

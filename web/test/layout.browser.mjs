@@ -37,3 +37,31 @@ test('the web layout adapts while the farm picker and map are open',async t=>{
     assert.equal(await page.locator('main').evaluate(el=>el.scrollWidth-el.clientWidth),0);
   }
 });
+
+test('personal grids work offline and flag only connected high-risk areas',async t=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  t.after(()=>browser.close());
+  const root=new URL('../.vercel/output/static/',import.meta.url);
+  for(const [lat,lon,flags] of [[23.21892,53.80025,0],[23.08517,53.76817,1]]) {
+    const page=await browser.newPage({reducedMotion:'reduce'});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.context().route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!=='http://localhost') return route.abort();
+      return route.fulfill({path:fileURLToPath(new URL(url.pathname.slice(1)||'index.html',root))});
+    });
+    await page.addInitScript(boundary=>{
+      Object.assign(localStorage,{waha_lang:'en',waha_setup_done:'1',waha_guest:'1',
+        waha_farm_id:'personal',waha_personal_farm:JSON.stringify({boundary})});
+    },{lat,lon,radius:50});
+    await page.goto('http://localhost/');
+    await page.waitForSelector('.grid-summary .reload:enabled',{timeout:10000});
+    assert.match(await page.locator('.grid-summary').innerText(),/317 estimates · 0 from recent imagery · 317 from saved data/);
+    assert.equal(await page.locator('.flag.high').count(),flags);
+    assert.equal(await page.locator('.risk-layer').count(),flags);
+    assert.equal(await page.locator('.flag.low,.flag.moderate').count(),0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+});

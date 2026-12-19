@@ -61,7 +61,7 @@
     };
   }
 
-  function inferFeatures(features) {
+  function inferFeatures(features,tierOnly=false) {
     if (!ensureLoaded()) {
       return {
         tier: 0,
@@ -81,6 +81,7 @@
     for (let i = 0; i < clfTrees.length; i++) {
       logits[i % nClasses] += evalTree(clfTrees[i], x);
     }
+    if(tierOnly) return {tier:logits.indexOf(Math.max(...logits))};
     const maxLogit = Math.max(...logits);
     const exps = logits.map(l => Math.exp(l - maxLogit));
     const sumExp = exps.reduce((a, b) => a + b, 0);
@@ -244,8 +245,14 @@
     return (toDeg(Math.atan2(y, x)) + 360) % 360;
   }
 
-  function predictAtCoordinate(lat, lon) {
-    const grid = getSpatialGrid();
+  function nearbySamples({lat,lon,radius}) {
+    const grid=getSpatialGrid();
+    const distances=grid.map(p=>haversineMeters(lat,lon,p.lat,p.lon));
+    const fifth=distances.slice().sort((a,b)=>a-b)[4] ?? Infinity;
+    return grid.filter((_,i)=>distances[i]<=fifth+2*radius+10);
+  }
+
+  function predictAtCoordinate(lat, lon, grid=getSpatialGrid(), baselineOnly=false) {
     if (!grid.length) return null;
 
     const kNearest = [];
@@ -324,11 +331,11 @@
       method: 'idw',
       sampleCountUsed: useSet.length,
       features: interpFeatures,
-      prediction: inferFeatures(interpFeatures)
+      prediction: baselineOnly?null:inferFeatures(interpFeatures)
     };
   }
 
-  function predictObservation(plot, sample) {
+  function predictObservation(plot, sample,tierOnly=false) {
     if (!ensureLoaded() || plot.outsideRegion || !sample || ![4,5].includes(sample.scl)) return null;
     const {B03, B04, B08, B11, B12} = sample.bands || {};
     if (![B03,B04,B08,B11,B12].every(v => Number.isFinite(v) && v > 0 && v <= 1.2)) return null;
@@ -349,7 +356,8 @@
       if (index < 0) return null;
       features[index] = Number(value.toFixed(6));
     }
-    const prediction = inferFeatures(features);
+    const prediction = inferFeatures(features,tierOnly);
+    if(tierOnly) return {prediction};
     prediction.drivers = prediction.drivers.filter(k => k !== 'warmDry');
     if (!prediction.drivers.length) prediction.drivers.push(prediction.tier ? 'moistureStress' : 'healthyCover');
     return {
@@ -368,6 +376,7 @@
     getSpatialGrid,
     getPolygonsGeoJson,
     inferFeatures,
+    nearbySamples,
     predictAtCoordinate,
     scanCoordinate: predictAtCoordinate,
     haversineMeters,

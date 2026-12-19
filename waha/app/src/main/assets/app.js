@@ -34,6 +34,7 @@
   const localName = names => names?.[state.lang] || names?.en;
   const farmDisplayName = f => state.customFarmName || f.savedName || localName(f.name);
   const plotDisplayName = p => localName(p.name) || t.tappedSpot;
+  const monitored = f => f.boundary?[f.center]:f.plots;
   const target = () => spot || activeFarm().plots[plotIndex];
   const tabs = ['map','scan','chat','profile'];
   let route, setupFrom, auth={}, signUp=false;
@@ -237,7 +238,7 @@
     const checked=sync.checked && new Date(sync.checked).toLocaleString(state.lang,{dateStyle:'medium',timeStyle:'short'});
     const stale=p.scene && Date.now()-Date.parse(p.sceneDate+'T00:00:00Z') > 14*86400000;
     const reason=checking ? t.checking : ({error:t.error,noScene:t.noScene,filtered:t.filtered})[sync.status];
-    const canCheck=native?.refreshSatellite && Satellite.supported(p);
+    const canCheck=!p.patch && native?.refreshSatellite && Satellite.supported(p);
     return `<div class="source">
       <small>${p.scene?t.estimate:t.saved} · ${esc(displayDate(p.sceneDate))}</small>
       ${canCheck?button('refresh',icon('refresh')+t.refresh,'reload',checking?'disabled':''):''}
@@ -255,7 +256,7 @@
 
   window.onSatellite=(id,raw)=>{
     if (!farms) return;
-    const changes=Satellite.receive(id,raw,[...farms.flatMap(f=>f.plots),spot,scan]);
+    const changes=Satellite.receive(id,raw,[...farms.flatMap(monitored),spot,scan]);
     for(const [p,changed] of changes) if(changed) map?.update(p);
     if (route==='map') {
       if(changes.has(target())) {
@@ -276,14 +277,15 @@
   };
   function syncFarm() {
     if(!farms || ![...tabs,'guide'].includes(route) || document.hidden) return;
-    const points=[...activeFarm().plots,spot,scan].filter(Boolean);
+    if(route==='map') scanGrid();
+    const points=[...monitored(activeFarm()),spot,scan].filter(Boolean);
     for(const p of points) {
       if (!Satellite.supported(p) || !native?.cachedSatellite) continue;
       const key=Satellite.key(p);
       if (Satellite.busy(p)) continue;
       const cached=native.cachedSatellite(key);
       if (JSON.parse(cached).attempted !== p.sync?.attempted) window.onSatellite(key,cached);
-      if (activeFarm().plots.includes(p) || (route==='map' && p===spot) || (route==='scan' && p===scan)) {
+      if (monitored(activeFarm()).includes(p) || (route==='map' && p===spot) || (route==='scan' && p===scan)) {
         Satellite.request(p);
       }
     }
@@ -306,7 +308,7 @@
         const high=f.plots.filter(p=>p.prediction.tier===2).length;
         const selected=f.id===state.farmId;
         return button('switch',`<span><strong>${esc(selected?farmDisplayName(f):(f.savedName || localName(f.name)))}</strong>
-          <small>${esc(localName(f.area))} · ${f.plots.length} ${t.plotsCount}</small>
+          <small>${esc(localName(f.area))} · ${f.boundary?f.boundary.radius+' '+t.meters:f.plots.length+' '+t.plotsCount}</small>
           <small>${t.estimate} · ${displayDate(f.plots.map(p=>p.sceneDate).sort()[0])}</small>
           ${high?`<small class="high">${high} · ${t.tiers.high}</small>`:''}</span>
           ${icon(selected?'check':'chevron')}`,'row',`data-id="${f.id}" aria-pressed="${selected}"`);
@@ -356,10 +358,11 @@
   function report() {
     const p=target();
     coordinates(p);
-    $('#details').innerHTML=`<div class="plot">
-      ${tool('previous','back',t.prevPlot)}
-      ${button('plots',`<h2>${plotDisplayName(p)}${icon('down')}</h2>${status(p)}`,'title')}
-      ${tool('nextPlot','next',t.nextPlot)}
+    const single=activeFarm().boundary && activeFarm().plots.length===1 && !spot;
+    $('#details').innerHTML=gridSummary()+`<div class="plot">
+      ${single?'':tool('previous','back',t.prevPlot)}
+      ${single?`<div class="title"><h2>${plotDisplayName(p)}</h2>${status(p)}</div>`:button('plots',`<h2>${plotDisplayName(p)}${icon('down')}</h2>${status(p)}`,'title')}
+      ${single?'':tool('nextPlot','next',t.nextPlot)}
       </div>
       <div class="meta">${observation(p)}</div>
       <div class="note"><h3>${t.whyFlagged}</h3><p>${t.salt[p.prediction.tierKey]} ${drivers(p)}</p></div>
@@ -699,16 +702,78 @@
     map.select(spot);
     report();
   }
+  let gridWorker;
+  function gridSummary() {
+    const f=activeFarm();
+    if(!f.boundary) return '';
+    const result=f.risk,format=n=>n.toLocaleString(state.lang);
+    const title=gridWorker?t.scanning+(f.progress?' '+f.progress+'%':''):f.failed?t.scanError:!result?'':result.flags.length?
+      t.patches+' · '+format(result.flags.length):t.noPatches;
+    const missing=result?RiskGrid.geometry(f.boundary).count-result.total:0;
+    const stats=result?t.gridStats.replace('{total}',format(result.total)).replace('{fresh}',format(result.updated))
+      .replace('{saved}',format(result.total-result.updated))+(missing?' · '+t.outsideCount.replace('{count}',format(missing)):''):'';
+    return `<div class="grid-summary" role="status"><div><strong>${title}</strong>
+      ${button('rescan',icon('refresh')+t.refresh,'reload',gridWorker?'disabled':'')}</div>
+      ${stats?'<small>'+stats+'</small>':''}<small>${t.gridInfo}</small></div>`;
+  }
+  function scanGrid(force=false) {
+    const f=activeFarm();
+    if(!f.boundary || gridWorker || (!force && Date.now()-f.checked<(f.risk?.updated?3600000:300000))) return;
+    f.checked=Date.now();
+    f.progress=0;
+    const fail=()=>{
+      gridWorker?.terminate();
+      gridWorker=null;
+      f.failed=true;
+      report();
+    };
+    try {
+      const local=location.protocol==='file:';
+      const url=local?URL.createObjectURL(new Blob([native.readAsset('vendor/grid-worker.js')],{type:'application/javascript'})):'vendor/grid-worker.js';
+      const worker=gridWorker=new Worker(url);
+      if(local) URL.revokeObjectURL(url);
+      worker.onerror=()=>{if(worker===gridWorker) fail();};
+      worker.onmessage=({data})=>{
+        if(worker!==gridWorker) return;
+        if(data.progress) {
+          f.progress=data.progress;
+          const label=$('.grid-summary strong');
+          if(label) label.textContent=t.scanning+' '+data.progress+'%';
+          return;
+        }
+        if(!data.total || (f.risk?.updated && !data.updated)) return fail();
+        worker.terminate();
+        gridWorker=null;
+        f.failed=false;
+        f.risk=data;
+        const selected=target();
+        const flags=data.flags.map((p,i)=>({...p,patch:true,id:'risk_'+Satellite.key(p),
+          name:Object.fromEntries(Object.entries(WAHA_I18N).map(([lang,dict])=>[lang,dict.patch+' '+(i+1)]))}));
+        f.plots=flags.length?flags:[f.center];
+        plotIndex=Math.max(0,f.plots.findIndex(p=>p.id===selected.id));
+        if(!spot) stopAudio();
+        map.drawRisk(data,f.plots);
+        map.select(target(),false);
+        report();
+        if($('.farm dialog[open]')) plotList();
+      };
+      const assets={};
+      for(const name of ['al_dhafra_farms.json','xgb_model.json']) assets[name]=native.readAsset(name);
+      worker.postMessage({assets,boundary:f.boundary});
+      report();
+    } catch { fail(); }
+  }
   function mountMap() {
     const guiding=route==='guide';
-    map=fieldMap({element:$('#tiles'),plots:activeFarm().plots,boundary:activeFarm().boundary,target:target(),street,guide:guiding,
+    map=fieldMap({element:$('#tiles'),plots:activeFarm().plots,boundary:activeFarm().boundary,risk:activeFarm().risk,target:target(),street,guide:guiding,
       t,plotName:plotDisplayName,pick,inspect});
     if(guiding) {
       coordinates(target());
       locate();
     } else {
       if(gps) map.locate(gps);
-      report();
+      if(activeFarm().boundary) scanGrid();
+      if(!gridWorker) report();
     }
   }
   function locate() {
@@ -824,7 +889,7 @@
       else if(changed) {
         if(pickerOpen() || route==='setup') return notice(t.farmUpdated);
         loadAccount();
-        Satellite.monitor(activeFarm().plots);
+        Satellite.monitor(monitored(activeFarm()));
         go(route==='profile'?'profile':'map');
       }
     }
@@ -884,6 +949,11 @@
     pendingLocation=null;
     clearTimeout(locationTimeout);
     $('#notice').textContent='';
+    if(gridWorker) {
+      gridWorker.terminate();
+      gridWorker=null;
+      for(const f of farms||[]) if(f.boundary) f.checked=0;
+    }
     map?.destroy();
     map=null;
     disposeScene?.();
@@ -892,10 +962,10 @@
     route=next;
     if(route==='setup'||tabs.includes(route)) activeFarm();
     if(route==='map' || (route==='profile' && setupFrom==='profile')) {
-      Satellite.monitor(activeFarm().plots);
+      Satellite.monitor(monitored(activeFarm()));
       if (spot) { Satellite.hydrate(spot); Satellite.request(spot); }
     }
-    if(route==='scan') farms.forEach(f=>f.plots.forEach(Satellite.hydrate));
+    if(route==='scan') farms.forEach(f=>monitored(f).forEach(Satellite.hydrate));
     page.innerHTML=screens[route]();
     nav();
     page.scrollTop=0;
@@ -941,6 +1011,7 @@
       el.setAttribute('aria-label',street?t.mapLayerSat:t.mapLayerStreet);
     },
     chooseArea,importGuest,
+    rescan:()=>scanGrid(true),
     refresh:()=>{
       if(route==='scan') {
         if(scan) { Satellite.request(scan,true); scanDetails(); }

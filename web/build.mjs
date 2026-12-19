@@ -13,7 +13,7 @@ const dir = output + '/static';
 await rm(output, {recursive:true, force:true});
 await mkdir(dir+'/__/firebase', {recursive:true});
 await writeFile(dir+'/__/firebase/init.json',JSON.stringify(config.firebase));
-const sources = ['i18n','model_engine','art','diorama','farm-area','map-context','field-map','farm-picker'];
+const sources = ['i18n','model_engine','art','diorama','risk-grid','farm-area','map-context','field-map','farm-picker'];
 const datasets = ['al_dhafra_farms','al_dhafra_polygons','xgb_model','dhafra_map','dhafra_osm'].map(n=>n+'.json');
 for (const file of ['vendor','style.css',...datasets]) await cp(assets+'/'+file,dir+'/'+file,{recursive:true});
 await cp('src/web.css',dir+'/web.css');

@@ -359,3 +359,12 @@ html:has(.sdk-map),.sdk-map,.sdk-map #tiles,.sdk-map #picker-tiles {background:t
 .sdk-map .frame {border-radius:0}
 .sdk-map .controls {bottom:33px}
 .sdk-map nav {background:white}
+.risk-layer {image-rendering:pixelated}
+.grid-cursor {border:3px solid white;background:var(--ink);border-radius:50%;box-shadow:0 0 0 1px #222715}
+.grid-summary {margin-bottom:14px;text-align:start;padding:12px 14px;background:var(--soft);border-radius:6px}
+.grid-summary strong {font-size:15px}
+.grid-summary small {margin-top:4px}
+.grid-summary .reload {margin-inline-start:auto}
+.grid-summary>div {display:flex;align-items:center;gap:10px}
+.plot>.title:only-child {grid-column:1/-1}
+.grid-cursor:not(.chosen) {background:var(--tier);border-width:2px}

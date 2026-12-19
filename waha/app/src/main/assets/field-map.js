@@ -1,4 +1,4 @@
-window.fieldMap = ({element, plots, target, boundary, editor, street, guide, t, plotName, pick, inspect}) => {
+window.fieldMap = ({element, plots, target, boundary, risk, editor, street, guide, t, plotName, pick, inspect}) => {
   const animate = !GoogleMap.enabled() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const map = L.map(element, {
     zoomSnap:.1, zoomControl:false, preferCanvas:true, zoomAnimation:animate, fadeAnimation:animate,
@@ -64,12 +64,8 @@ window.fieldMap = ({element, plots, target, boundary, editor, street, guide, t, 
     const pin=L.marker(position(boundary),{draggable:true,autoPan:true,title:t.moveCenter,
       icon:L.divIcon({className:'farm-center',iconSize:[38,44],iconAnchor:[19,42],html:Art.icon('pin')})
     }).addTo(map);
-    const samples=FarmArea.points(boundary).slice(1).map(p=>L.circleMarker(position(p),{
-      interactive:false,radius:5,color:'white',weight:2,fillColor:'#222715',fillOpacity:1
-    }).addTo(map));
     function draw() {
       for(const circle of [halo,outline]) circle.setLatLng(position(boundary)).setRadius(boundary.radius);
-      FarmArea.points(boundary).slice(1).forEach((p,i)=>samples[i].setLatLng(position(p)));
       editor.changed();
     }
     function move({lat,lng},center=true) {
@@ -123,9 +119,8 @@ window.fieldMap = ({element, plots, target, boundary, editor, street, guide, t, 
 
   function pinIcon(p) {
     const tier = p.prediction.tierKey;
-    if (p.number && !guide) {
-      return L.divIcon({className:'marker sample-pin',iconSize:[42,42],iconAnchor:[21,21],
-        html:`<span class="sample ${tier}">${p.number}</span>`});
+    if (!guide && (boundary ? !p.patch : tier!=='high')) {
+      return L.divIcon({className:'grid-cursor '+tier,iconSize:[14,14]});
     }
     const symbol = {low:'check',moderate:'watch',high:'warn'}[tier];
     return L.divIcon({className:'marker',iconSize:[44,48],iconAnchor:[22,45],
@@ -136,28 +131,70 @@ window.fieldMap = ({element, plots, target, boundary, editor, street, guide, t, 
     pin.getElement().setAttribute('aria-label',plotName(p)+' · '+t.tiers[p.prediction.tierKey]);
     return pin;
   }
-  const pins = (guide ? [target] : plots).map((p,i) => {
-    const m=marker(p);
-    if(!guide) m.on('click',()=>pick(i));
-    return m;
-  });
+  const pins=new Map();
+  let overlay;
+  function drawRisk(data,next) {
+    overlay?.remove();
+    for(const pin of pins.values()) pin.remove();
+    pins.clear();
+    plots=next;
+    if(!data?.flags.length) return;
+    const {side,north,east}=RiskGrid.geometry(boundary);
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=side;
+    const ctx=canvas.getContext('2d'),image=ctx.createImageData(side,side);
+    data.tiers.forEach((tier,i)=>{
+      if(tier===2) image.data.set([211,58,24,136],i*4);
+    });
+    ctx.putImageData(image,0,0);
+    const dy=side*north/2,dx=side*east/2;
+    overlay=L.imageOverlay(canvas.toDataURL(),[[boundary.lat-dy,boundary.lon-dx],
+      [boundary.lat+dy,boundary.lon+dx]],{interactive:false,className:'risk-layer'}).addTo(map);
+    overlay.bringToFront();
+  }
+  function renderPins() {
+    const visible=new Set(), occupied=new Set(), bounds=map.getBounds().pad(.15);
+    function show(p,i) {
+      if(boundary && !guide && (!p.patch || !bounds.contains(position(p)))) return;
+      const pt=map.latLngToLayerPoint(position(p));
+      const x=Math.round(pt.x/24), y=Math.round(pt.y/24);
+      if(boundary && occupied.has(x+','+y)) return;
+      for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) occupied.add((x+a)+','+(y+b));
+      visible.add(p);
+      if(!pins.has(p)) {
+        const m=marker(p);
+        if(!guide) m.on('click',()=>pick(i));
+        pins.set(p,m);
+      }
+      const m=pins.get(p);
+      m.getElement().classList.toggle('chosen',p===target);
+      m.setZIndexOffset(p===target?500:0);
+    }
+    if(guide) show(target,0);
+    else {
+      if(plots.includes(target)) show(target,plots.indexOf(target));
+      plots.forEach((p,i)=>{if(p!==target) show(p,i);});
+    }
+    for(const [p,m] of pins) if(!visible.has(p)) {m.remove();pins.delete(p);}
+  }
   function select(p,center=true) {
     target=p;
-    pins.forEach((m,i)=>{
-      const active=guide || p===plots[i];
-      m.getElement().classList.toggle('chosen',active);
-      m.setZIndexOffset(active ? 500 : 0);
-    });
-    if(custom) custom.remove();
-    if(!guide && !plots.includes(p)) {
+    custom?.remove();
+    custom=null;
+    if(!guide && (!plots.includes(p) || (boundary && !p.patch))) {
       custom=marker(p).setZIndexOffset(600);
       custom.getElement().classList.add('chosen');
     }
-    if (center && boundary && plots.includes(p)) fit();
-    else if (center) map.setView(position(p),plots.includes(p) ? 14 : map.getZoom(),{animate:false});
+    if(center && boundary && plots.includes(p)) {
+      if(!map.getBounds().contains(position(p))) map.panTo(position(p),{animate:false});
+    } else if(center) map.setView(position(p),plots.includes(p)?14:map.getZoom(),{animate:false});
+    renderPins();
+  }
+  if(boundary && !guide) {
+    drawRisk(risk,plots);
+    map.on('moveend',renderPins);
   }
   select(target,false);
-
   if(!guide) map.on('click',e=>inspect(e.latlng.lat,e.latlng.lng));
   function locate(p) {
     const here=position(p);
@@ -171,10 +208,9 @@ window.fieldMap = ({element, plots, target, boundary, editor, street, guide, t, 
     } else line.setLatLngs(path);
   }
   return {
-    layer,select,locate,fit,destroy,
+    layer,select,locate,fit,destroy,drawRisk,
     update(p) {
-      const pin = guide ? (p === target ? pins[0] : null)
-        : plots.includes(p) ? pins[plots.indexOf(p)] : p === target ? custom : null;
+      const pin=pins.get(p) || (p===target?custom:null);
       if (!pin) return;
       pin.setIcon(pinIcon(p));
       pin.getElement().classList.toggle('chosen', p === target);

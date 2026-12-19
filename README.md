@@ -14,7 +14,7 @@ Sign in with Google or email to sync your data across many devices. You can also
 
 | Welcome | Sign in | Select a farm | Soil estimate |
 |:---:|:---:|:---:|:---:|
-| ![Welcome screen with a 3D date palm](docs/screenshots/welcome.png) | ![Google, email and guest access](docs/screenshots/sign-in.png) | ![Adjustable farm radius around a pin in Liwa](docs/screenshots/select-farm.png) | ![Liwa plot with a satellite estimate and irrigation advice](docs/screenshots/home.png) |
+| ![Welcome screen with a 3D date palm](docs/screenshots/welcome.png) | ![Google, email and guest access](docs/screenshots/sign-in.png) | ![Adjustable farm radius and 5 m grid in Al Rideem](docs/screenshots/select-farm.png) | ![Liwa plot with a satellite estimate and irrigation advice](docs/screenshots/home.png) |
 
 [Launch screen](docs/screenshots/splash.png) · [Language selection](docs/screenshots/language.png) · [Farm settings](docs/screenshots/farm-setup.png)
 
@@ -46,7 +46,7 @@ Tap **Choose on map** during setup or **Select farm** on the map. With Google Ma
 
 Tap the farm center, drag the pin, or use the location button while on the farm. Adjust the radius from 50 to 1,500 metres in 25-metre steps. The circle approximates the farm area. Regional soil survey polygons do not identify property boundaries.
 
-Save to see the circle and five numbered monitoring points on the map. Point 1 is the center. Tap **Edit area** to move or resize the circle. Waha stores one personal area on this device. You can switch to a regional farm under **Farms** and return to your saved area. Regional plots use the area name and a number.
+Saving a circle starts a scan at 5 m intervals in both directions. A 200 m radius gives 5,025 grid points. Waha shades high-risk cells and groups adjacent ones, including diagonals, under one flag per patch. Zoom in to separate nearby flags or use the list to visit each patch. Tap anywhere to check an individual location. Tap **Edit area** to move or resize the circle. Waha stores one personal area on this device. You can switch to a regional farm under **Farms** and return to your saved area. Regional plots use the area name and a number.
 
 [View the farm picker](docs/screenshots/select-farm.png)
 
@@ -60,12 +60,14 @@ Google Maps on Android and the web supplies labeled satellite and street views w
 
 ## Satellite monitoring
 
-Waha checks the active farm's five points when the map opens and schedules an hourly Android job while connected. Android may defer background runs. Tap **Refresh** to check the selected point immediately. The observation date shows when the image was captured. Open **About this estimate** for the last successful check. New imagery depends on satellite passes, processing and clear pixels.
+For a personal farm, the open map scans the grid in a worker. It sends the farm location to Earth Search and reads relevant image windows from the public Sentinel-2 cloud-optimized GeoTIFFs on AWS. One scene supplies the optical inputs where clear land pixels are available. The summary counts recent and saved estimates separately. Unsupported points are excluded. The 5 m interval describes sample spacing. Satellite pixels span 10–20 m, baseline data may be much coarser, and adjoining estimates can share the same inputs. Check flagged areas in the field.
+
+The map repeats the area scan hourly while active. Android background monitoring checks the center of a personal farm or the reference plots of a preset farm. Waha checks those coordinates when the map opens and schedules an hourly Android job while connected. Android may defer background runs. Tap **Refresh** to check the selected point immediately. The observation date shows when the image was captured. Open **About this estimate** for the last successful check. New imagery depends on satellite passes, processing and clear pixels.
 
 - The app searches the [Microsoft Planetary Computer Sentinel-2 L2A collection](https://planetarycomputer.microsoft.com/dataset/sentinel-2-l2a) and reads individual pixels through its [point API](https://planetarycomputer.microsoft.com/api/data/v1/docs). This needs internet access and no additional key. The visual map tiles are independent of these observations.
 - Each check considers up to 16 recent scenes over 45 days, newest first. Waha accepts vegetation and bare ground with valid reflectance in all ten training bands. It skips cloudy, shadowed, water and missing pixels. A failed check retains the last good estimate. Images over 14 days old are flagged.
 - Saved farm points retain the latest two accepted observations on the device. Once a newer one arrives, Waha shows the previous estimate for comparison. If there is no usable cached scene, Waha labels the packaged March 2025 estimate with its date.
-- The service receives the five monitored coordinates and the coordinates of any individual points checked by map tap or GPS scan in the supported region. Background checks use the active farm's points. Saving a new area or switching farms replaces the schedule. Signing out cancels it.
+- The point service receives the monitored coordinates and the coordinates of any individual points checked by map tap or GPS scan in the supported region. Background checks use the active farm's points. Saving a new area or switching farms replaces the schedule. Signing out cancels it.
 
 ### What updates
 
@@ -114,6 +116,8 @@ Run `./waha/gradlew -p waha testDebugUnitTest lintDebug assembleDebug` and `node
 
 ---
 
+After changing the grid worker, its dependencies, the prediction engine or grid logic, run `npm run build:grid` in `web` to regenerate the shared Android and web worker bundle.
+
 ## Running the web app
 
 [Open Waha on Vercel](https://waha-aldhafra.vercel.app). On desktop and tablet, Waha places navigation at the top and shows plot guidance beside the map. Narrow screens use a single column with bottom navigation. The web and Android apps share translations, animations, field outlines, and the prediction model. Both clients use the same Firebase project and signed-in farm records. Guest settings stay in the current browser profile.
@@ -148,6 +152,6 @@ See [Android setup and release](docs/release.md) for Firebase configuration, emu
 
 ## Farm synchronization
 
-Signed-in users can restore their active farm, saved circle, crop and irrigation settings on another device. Waha listens for changes in Cloud Firestore. The last saved settings win. When monitoring starts, Waha compares saved observations for the five points with the local cache. Foreground refreshes share newer scenes. Background jobs check imagery on the phone and the app reconciles the results when monitoring next starts.
+Signed-in users can restore their active farm, saved circle, crop and irrigation settings on another device. Waha listens for changes in Cloud Firestore. The last saved settings win. When monitoring starts, Waha compares saved observations for the monitored coordinates with the local cache. Foreground refreshes share newer scenes. Background jobs check imagery on the phone and the app reconciles the results when monitoring next starts.
 
 Guests can explicitly import a local farm during account setup. Chat history stays in memory. Waha sends prompts to Firebase AI Logic for generation. New imagery depends on satellite coverage and cloud conditions.

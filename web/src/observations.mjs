@@ -91,7 +91,7 @@ export function monitoring(sync) {
   return {
     monitorFarm(raw) {
       const next=JSON.parse(raw);
-      if(next.length && (next.length!==5 || !next.every(validPoint))) return;
+      if(next.length && (next.length>5 || !next.every(validPoint))) return;
       if(raw===JSON.stringify(keys)) return;
       generation++;
       keys=next;

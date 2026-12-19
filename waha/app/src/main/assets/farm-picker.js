@@ -47,7 +47,7 @@ window.openFarmPicker = ({t,lang,start,confirm,editingSetup,replacing}) => {
       '\u2066'+boundary.lat.toFixed(5)+', '+boundary.lon.toFixed(5)+'\u2069';
     find('[data-picker=less]').disabled=boundary.radius<=FarmArea.min;
     find('[data-picker=more]').disabled=boundary.radius>=FarmArea.max;
-    message.textContent=t.monitorArea;
+    message.textContent=t.monitorArea.replace('{count}',format(RiskGrid.geometry(boundary).count));
     message.classList.remove('outside');
   }
   changed();
